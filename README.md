@@ -14,6 +14,10 @@ Design vases for clay printing and generate G-code for the WASP 40100 LDM — en
 ## For fablab members
 
 Open the site link, design, press **Export G-code**, copy the `.gcode` file to the printer.
+
+> **File names matter:** the WASP 40100 rejects G-code files whose names contain brackets, e.g. `vase (2).gcode`
+> ("WARNING there is a problem in file"). The app names exports like `vase_20261209_134502.gcode` so the browser never adds
+> ` (2)`; if you rename a file, stick to letters, numbers, `-` and `_`.
 In Chrome/Edge you can click the *Install* icon in the address bar to get it as an app that works offline.
 
 ## Calibrating extrusion
