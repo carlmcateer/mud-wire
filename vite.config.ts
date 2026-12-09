@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// BASE_PATH is set by the GitHub Pages workflow (e.g. /mud_path/). Locally it is "/".
+// BASE_PATH is set by the GitHub Pages workflow (e.g. /mud_wire/). Locally it is "/".
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   plugins: [
@@ -13,8 +13,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Mud Path — clay vase designer',
-        short_name: 'Mud Path',
+        name: 'Mud Wire — clay vase designer',
+        short_name: 'Mud Wire',
         description: 'Design vases for clay printing and generate G-code for the WASP 40100.',
         theme_color: '#c2410c',
         background_color: '#0f0f10',

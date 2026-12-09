@@ -1,6 +1,6 @@
 import type { ControlPoint, Design, PrintSettings, Project, TextureSettings, TextureType } from './types'
 
-// Start / end code copied from the lab's known-good WASP 40100 file (reference/mud_pathTest 3.gcode).
+// Start / end code copied from the lab's known-good WASP 40100 file (the lab's reference test file).
 export const DEFAULT_START_GCODE = `; Start G-code for WASP 40100 Clay Printer with CFS
 G21                  ; Set units to millimeters
 G90                  ; Use absolute positioning for X, Y, and Z

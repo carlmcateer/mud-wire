@@ -15,7 +15,7 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
       <div className="flex w-[276px] items-center gap-2.5">
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold leading-tight tracking-tight">Mud Path</div>
+          <div className="text-[13px] font-semibold leading-tight tracking-tight">Mud Wire</div>
           <input
             value={name}
             onChange={(e) => updateDesign({ name: e.target.value })}
@@ -38,10 +38,10 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
       </div>
 
       <div className="flex items-center gap-1.5">
-        <Button variant="ghost" title="Open session (.mudpath)" onClick={() => pickFile(ACCEPT.session)}>
+        <Button variant="ghost" title="Open session (.mudwire)" onClick={() => pickFile(ACCEPT.session)}>
           <FolderOpen size={16} />
         </Button>
-        <Button variant="ghost" title="Save session (.mudpath)" onClick={saveSession}>
+        <Button variant="ghost" title="Save session (.mudwire)" onClick={saveSession}>
           <Save size={16} />
         </Button>
         <Button variant="ghost" title={`Theme: ${theme}`} onClick={() => setTheme(THEME_NEXT[theme])}>

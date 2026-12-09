@@ -141,7 +141,7 @@ function DropZone() {
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-accent text-accent">
         <Upload size={36} />
         <div className="text-lg font-semibold">Drop to {KIND_LABEL[kind].toLowerCase()}</div>
-        <div className="text-sm text-muted">.mudpath session · .svg / .dxf section · .stl / .step mesh</div>
+        <div className="text-sm text-muted">.mudwire session · .svg / .dxf section · .stl / .step mesh</div>
       </div>
     </div>
   )

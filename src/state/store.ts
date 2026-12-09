@@ -52,7 +52,7 @@ function flush() {
   try {
     localStorage.setItem(k, v)
   } catch {
-    console.warn('Mud Path: could not autosave (storage full). Use Save session to keep your work.')
+    console.warn('Mud Wire: could not autosave (storage full). Use Save session to keep your work.')
   }
 }
 if (typeof window !== 'undefined') {
@@ -74,6 +74,16 @@ const clampPoint = (i: number, p: ControlPoint): ControlPoint => ({
   r: Math.max(0.5, Math.round(p.r * 10) / 10),
   w: Math.min(Math.max(p.w, 0.05), 20),
 })
+
+// The app was called Mud Path before v0.3: carry autosaved work over to the new storage key once.
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem('mud-wire-v1')) {
+    const old = localStorage.getItem('mud-path-v1')
+    if (old) localStorage.setItem('mud-wire-v1', old)
+  }
+} catch {
+  /* storage unavailable */
+}
 
 export const useStore = create<State>()(
   persist(
@@ -152,7 +162,7 @@ export const useStore = create<State>()(
       resetProject: () => set({ project: defaultProject(), selected: null }),
     }),
     {
-      name: 'mud-path-v1',
+      name: 'mud-wire-v1',
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view }),

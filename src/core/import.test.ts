@@ -141,7 +141,7 @@ describe('session files', () => {
   })
 
   it('rejects other files', () => {
-    expect(() => parseSession('{"hello": 1}')).toThrow(/not a Mud Path/)
-    expect(() => parseSession('G1 X0')).toThrow(/not a Mud Path/)
+    expect(() => parseSession('{"hello": 1}')).toThrow(/not a Mud Wire/)
+    expect(() => parseSession('G1 X0')).toThrow(/not a Mud Wire/)
   })
 })

@@ -6,14 +6,14 @@ import { useStore } from '../state/store'
 export type FileKind = 'session' | 'section' | 'mesh' | 'unknown'
 
 export const ACCEPT = {
-  session: '.mudpath,.json',
+  session: '.mudwire,.mudpath,.json',
   section: '.svg,.dxf',
   mesh: '.stl,.step,.stp',
 }
 
 export function fileKind(name: string): FileKind {
   const n = name.toLowerCase()
-  if (n.endsWith('.mudpath') || n.endsWith('.json')) return 'session'
+  if (n.endsWith('.mudwire') || n.endsWith('.mudpath') || n.endsWith('.json')) return 'session'
   if (n.endsWith('.svg') || n.endsWith('.dxf')) return 'section'
   if (n.endsWith('.stl') || n.endsWith('.step') || n.endsWith('.stp')) return 'mesh'
   return 'unknown'
@@ -59,7 +59,7 @@ export async function openFile(file: File) {
       const raw = file.name.toLowerCase().endsWith('.stl') ? await m.parseStl(buf, file.name) : await m.parseStep(buf, file.name)
       st.setPendingMesh(raw)
     } else {
-      st.notify({ kind: 'error', text: `“${file.name}” isn’t supported. Use .mudpath, .svg, .dxf, .stl or .step.` })
+      st.notify({ kind: 'error', text: `“${file.name}” isn’t supported. Use .mudwire, .svg, .dxf, .stl or .step.` })
     }
   } catch (e) {
     st.notify({ kind: 'error', text: e instanceof Error ? e.message : String(e) })

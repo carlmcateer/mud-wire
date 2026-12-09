@@ -31,10 +31,10 @@ export function Sidebar() {
     <aside className="scroll-thin h-full w-[300px] shrink-0 overflow-y-auto border-r border-line bg-panel">
       <Section title="Session & form" icon={<Shapes size={15} />}>
         <div className="grid grid-cols-2 gap-1.5">
-          <Button onClick={saveSession} title="Save session (.mudpath)">
+          <Button onClick={saveSession} title="Save session (.mudwire)">
             <Save size={14} /> Save
           </Button>
-          <Button onClick={() => pickFile(ACCEPT.session)} title="Open a .mudpath session">
+          <Button onClick={() => pickFile(ACCEPT.session)} title="Open a .mudwire session">
             <FolderOpen size={14} /> Open…
           </Button>
         </div>

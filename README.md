@@ -1,4 +1,4 @@
-# Mud Path
+# Mud Wire
 
 Design vases for clay printing and generate G-code for the WASP 40100 LDM — entirely in the browser.
 
@@ -9,7 +9,7 @@ Design vases for clay printing and generate G-code for the WASP 40100 LDM — en
   *Oversized* (default) prints the base 20 mm past the wall to trim back while leather-hard; *Fitted* makes each base layer follow the profile.
   *Rings + lines* alternates ring layers with back-and-forth line layers inside one perimeter.
 - **Views** — 2D profile, 3D vase, toolpath preview with playback. Light / dark / system theme.
-- **Sessions** — *Save* writes a `.mudpath` file with the design, every setting and any imported shape; *Open…* (or drag the file onto the window) picks up where you left off.
+- **Sessions** — *Save* writes a `.mudwire` file with the design, every setting and any imported shape; *Open…* (or drag the file onto the window) picks up where you left off.
 - **Extruded section** — upload an SVG or DXF outline (top view). It is extruded vertically and the profile curve acts as the loft guide: at each height it sets the section's widest radius.
 - **Imported mesh** — upload an STL or STEP to skip the design tools. It is centred, stood on the bed (choose Z/Y up and units) and sliced into one outer wall; the Shape panel is paused while it's in use. Textures still apply.
 - Work also autosaves in the browser. Try the files in `samples/`.
