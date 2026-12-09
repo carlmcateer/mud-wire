@@ -30,6 +30,7 @@ function Dialog({ printerId }: { printerId: string }) {
       try {
         const { mesh, warnings } = buildMeshData(raw, { up, scale: unit })
         setMesh(mesh)
+        useStore.getState().setSidebarTab('start')
         if (project.design.name === 'Untitled vase') updateDesign({ name: raw.name.replace(/\.[^.]+$/, '') })
         notify({ kind: 'info', text: [`Imported “${raw.name}”. The Shape tools are paused while a mesh is in use.`, ...warnings].join(' ') })
         setPendingMesh(null)

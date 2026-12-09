@@ -50,6 +50,7 @@ export async function openFile(file: File) {
         : (await import('../import/svg')).parseSvg(text)
       const { radii, aspect, warnings } = polarize(loops)
       st.setSection({ name: file.name, radii, aspect })
+      st.setSidebarTab('start')
       if (st.project.design.name === 'Untitled vase') st.updateDesign({ name: baseName(file.name) })
       st.notify({ kind: 'info', text: [`Section “${file.name}” loaded — the profile curve now sets its size.`, ...warnings].join(' ') })
     } else if (kind === 'mesh') {

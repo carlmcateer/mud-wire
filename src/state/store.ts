@@ -5,6 +5,8 @@ import type { ControlPoint, Design, FormSource, MeshData, PrintSettings, Project
 import type { RawMesh } from '../import/mesh'
 
 export type View = 'profile' | '3d' | 'toolpath'
+export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base'
+const SIDEBAR_TABS: SidebarTab[] = ['start', 'form', 'texture', 'wall', 'base']
 export type ThemeMode = 'system' | 'light' | 'dark'
 
 export interface Notice {
@@ -19,9 +21,11 @@ interface State {
   notice: Notice | null
   busy: string | null
   view: View
+  sidebarTab: SidebarTab
   theme: ThemeMode
   selected: number | null
   setView: (v: View) => void
+  setSidebarTab: (t: SidebarTab) => void
   setTheme: (t: ThemeMode) => void
   setSelected: (i: number | null) => void
   updateDesign: (p: Partial<Design>) => void
@@ -90,12 +94,14 @@ export const useStore = create<State>()(
     (set) => ({
       project: defaultProject(),
       view: 'profile',
+      sidebarTab: 'start',
       theme: 'system',
       selected: null,
       pendingMesh: null,
       notice: null,
       busy: null,
       setView: (view) => set({ view }),
+      setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setTheme: (theme) => set({ theme }),
       setSelected: (selected) => set({ selected }),
       updateDesign: (p) =>
@@ -165,10 +171,11 @@ export const useStore = create<State>()(
       name: 'mud-wire-v1',
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
-        return { ...current, ...p, project: normalizeProject(p.project) }
+        const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
+        return { ...current, ...p, sidebarTab, project: normalizeProject(p.project) }
       },
     },
   ),

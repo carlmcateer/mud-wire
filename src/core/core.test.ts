@@ -1,11 +1,23 @@
 import { makeSurface } from './surface'
 import { describe, expect, it } from 'vitest'
-import { defaultProject } from './defaults'
+import { defaultProject as baseDefaultProject } from './defaults'
 import { generateGcode } from './gcode'
 import { evalNurbs, clampedKnots } from './nurbs'
 import { buildProfile, radiusAt } from './profile'
 import { generateToolpath, MoveKind } from './toolpath'
 import type { Project } from './types'
+
+/** The settings these tests were written against (before the first-run defaults followed the test print). */
+function defaultProject() {
+  const p = baseDefaultProject()
+  p.design.shrinkage = 0
+  p.print.nozzle = 4
+  p.print.baseSpacing = 4
+  p.print.baseFlow = 0.75
+  p.print.basePattern = 'concentric'
+  return p
+}
+
 
 const cylinder = (r = 35, h = 90): Project => {
   const p = defaultProject()
@@ -293,4 +305,14 @@ describe('base', () => {
   })
 
 
+})
+
+describe('first-run defaults', () => {
+  it('start from the bottle and the last test-print settings', () => {
+    const p = baseDefaultProject()
+    expect(p.design.points.map((q) => q.r)).toEqual([60, 66, 30, 22, 26])
+    expect(p.design.shrinkage).toBe(13)
+    expect(p.design.texture.type).toBe('none')
+    expect(p.print).toMatchObject({ nozzle: 8, layerHeight: 3.5, feedrate: 700, flow: 1, baseMode: 'oversized', baseMargin: 20, basePattern: 'alternate', baseSpacing: 8, baseFlow: 0.5 })
+  })
 })

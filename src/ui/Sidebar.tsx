@@ -6,7 +6,7 @@ import { PRINTERS, getPrinter } from '../core/printers'
 import { buildProfile } from '../core/profile'
 import { useMemo, useState } from 'react'
 import { TEXTURES } from '../core/textures'
-import { useStore } from '../state/store'
+import { useStore, type SidebarTab } from '../state/store'
 import { Button, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
 
 const NOZZLES = [2, 3, 4, 5, 6, 8]
@@ -23,13 +23,19 @@ export function Sidebar() {
   const sel = selected !== null && selected < pts.length ? pts[selected] : null
   const tex = design.texture
 
+  const tab = useStore((s) => s.sidebarTab)
+  const setSidebarTab = useStore((s) => s.setSidebarTab)
   const meshMode = design.source === 'mesh'
   const scalePoints = (fz: number, fr: number) =>
     setPoints(pts.map((p) => ({ ...p, z: p.z * fz, r: p.r * fr })))
 
   return (
-    <aside className="scroll-thin h-full w-[300px] shrink-0 overflow-y-auto border-r border-line bg-panel">
-      <Section title="Session & form" icon={<Shapes size={15} />}>
+    <aside className="flex h-full w-[300px] shrink-0 flex-col border-r border-line bg-panel">
+      <TabBar tab={tab} onChange={setSidebarTab} />
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+      {tab === 'start' && (
+        <>
+      <Section title="Session" icon={<Save size={15} />}>
         <div className="grid grid-cols-2 gap-1.5">
           <Button onClick={saveSession} title="Save session (.mudwire)">
             <Save size={14} /> Save
@@ -38,8 +44,10 @@ export function Sidebar() {
             <FolderOpen size={14} /> Open…
           </Button>
         </div>
+      </Section>
+
+      <Section title="Form from" icon={<Shapes size={15} />}>
         <div className="space-y-1.5">
-          <div className="text-xs text-muted">Form from</div>
           <SourceCard
             active={design.source === 'revolve'}
             icon={<RotateCw size={15} />}
@@ -86,8 +94,29 @@ export function Sidebar() {
         <p className="text-[11px] text-muted">
           Build volume Ø{printer.diameter} × {printer.height} mm
         </p>
+        <div>
+          <div className="mb-1 text-xs text-muted">Nozzle diameter</div>
+          <div className="flex gap-1">
+            {NOZZLES.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => updatePrint({ nozzle: n, baseSpacing: n })}
+                className={`flex-1 rounded-md border py-1 text-xs tabular-nums ${
+                  print.nozzle === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line hover:border-muted'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
       </Section>
 
+        </>
+      )}
+      {tab === 'form' && (
+        <>
       <Section
         title={design.source === 'section' ? 'Shape · guide curve' : 'Shape'}
         icon={<Spline size={15} />}
@@ -187,10 +216,24 @@ export function Sidebar() {
           )}
         </div>
 
+        <NumberField
+          label="Shrinkage compensation"
+          unit="%"
+          value={design.shrinkage}
+          min={0}
+          max={20}
+          step={0.5}
+          hint="Height and diameter are the fired size; the print is scaled up to allow for shrinkage."
+          onChange={(v) => updateDesign({ shrinkage: v })}
+        />
         <Row label="Polygon sides / corner radius"><ComingSoon /></Row>
         <Row label="Twist"><ComingSoon /></Row>
       </Section>
 
+        </>
+      )}
+      {tab === 'texture' && (
+        <>
       <Section title="Surface texture" icon={<Waves size={15} />}>
         <div className="grid grid-cols-2 gap-1.5">
           {TEXTURES.map((t) => (
@@ -223,9 +266,15 @@ export function Sidebar() {
             )}
           </>
         )}
+        <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })}
+          hint="Points around each lap of the wall. Fine textures need more (about 5 per wave)." />
       </Section>
 
-      <Section title="Slicing" icon={<Layers size={15} />}>
+        </>
+      )}
+      {tab === 'wall' && (
+        <>
+      <Section title="Wall" icon={<Layers size={15} />}>
         <Row label="Toolpath">
           <Segmented
             size="sm"
@@ -237,42 +286,35 @@ export function Sidebar() {
             ]}
           />
         </Row>
-        <div>
-          <div className="mb-1 text-xs text-muted">Nozzle diameter</div>
-          <div className="flex gap-1">
-            {NOZZLES.map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => updatePrint({ nozzle: n, baseSpacing: n })}
-                className={`flex-1 rounded-md border py-1 text-xs tabular-nums ${
-                  print.nozzle === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line hover:border-muted'
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
         <NumberField label="Layer height" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
           hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
         <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
         <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
           hint={`${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(2)} E per mm of wall`} />
-        <NumberField
-          label="Shrinkage compensation"
-          unit="%"
-          value={design.shrinkage}
-          min={0}
-          max={20}
-          step={0.5}
-          hint="Height and diameter are the fired size; the print is scaled up to allow for shrinkage."
-          onChange={(v) => updateDesign({ shrinkage: v })}
-        />
-        <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })} />
       </Section>
 
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
+        <NumberField label="Extrusion calibration (k)" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
+          onChange={(v) => updatePrint({ extrusionK: v })}
+          hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
+        <CalibrateFromPrinter k={print.extrusionK} onApply={(k) => updatePrint({ extrusionK: k })} />
+        <NumberField label="Travel feedrate" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Origin X" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />
+          <NumberField label="Origin Y" unit="mm" value={print.originY} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originY: v })} />
+        </div>
+        <GcodeBox label="Start G-code" value={print.startGcode} onChange={(startGcode) => updatePrint({ startGcode })} onReset={() => updatePrint({ startGcode: DEFAULT_START_GCODE })} />
+        <GcodeBox label="End G-code" value={print.endGcode} onChange={(endGcode) => updatePrint({ endGcode })} onReset={() => updatePrint({ endGcode: DEFAULT_END_GCODE })} />
+        <Button className="w-full" onClick={() => updatePrint(defaultPrint())}>
+          <Ruler size={14} /> Reset slicing settings
+        </Button>
+      </Section>
+
+        </>
+      )}
+      {tab === 'base' && (
+        <>
       <Section title="Base" icon={<CircleDot size={15} />}>
         <NumberField label="Solid base layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
           hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Rings tween from a centre circle out to the wall\'s shape and texture, joined by short bridges.'} />
@@ -308,27 +350,47 @@ export function Sidebar() {
         <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })} />
       </Section>
 
-      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
-        <NumberField label="Extrusion calibration (k)" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
-          onChange={(v) => updatePrint({ extrusionK: v })}
-          hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
-        <CalibrateFromPrinter k={print.extrusionK} onApply={(k) => updatePrint({ extrusionK: k })} />
-        <NumberField label="Travel feedrate" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
-        <div className="grid grid-cols-2 gap-3">
-          <NumberField label="Origin X" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />
-          <NumberField label="Origin Y" unit="mm" value={print.originY} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originY: v })} />
-        </div>
-        <GcodeBox label="Start G-code" value={print.startGcode} onChange={(startGcode) => updatePrint({ startGcode })} onReset={() => updatePrint({ startGcode: DEFAULT_START_GCODE })} />
-        <GcodeBox label="End G-code" value={print.endGcode} onChange={(endGcode) => updatePrint({ endGcode })} onReset={() => updatePrint({ endGcode: DEFAULT_END_GCODE })} />
-        <Button className="w-full" onClick={() => updatePrint(defaultPrint())}>
-          <Ruler size={14} /> Reset slicing settings
-        </Button>
-      </Section>
-
+        </>
+      )}
       <p className="px-4 py-4 text-[11px] leading-snug text-muted">
         Everything runs locally in your browser — nothing is uploaded. Your work is saved automatically on this device.
       </p>
+      </div>
     </aside>
+  )
+}
+
+const TABS: { id: SidebarTab; label: string; icon: ReactNode }[] = [
+  { id: 'start', label: 'Start', icon: <FolderOpen size={16} /> },
+  { id: 'form', label: 'Form', icon: <Spline size={16} /> },
+  { id: 'texture', label: 'Texture', icon: <Waves size={16} /> },
+  { id: 'wall', label: 'Slice wall', icon: <Layers size={16} /> },
+  { id: 'base', label: 'Slice base', icon: <CircleDot size={16} /> },
+]
+
+function TabBar({ tab, onChange }: { tab: SidebarTab; onChange: (t: SidebarTab) => void }) {
+  return (
+    <div role="tablist" aria-label="Settings" className="grid shrink-0 grid-cols-5 border-b border-line bg-panel">
+      {TABS.map((t) => {
+        const active = tab === t.id
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t.id)}
+            className={`relative flex flex-col items-center gap-1 px-0.5 pb-2 pt-2.5 text-[11px] leading-none transition ${
+              active ? 'font-semibold text-accent' : 'text-muted hover:text-fg'
+            }`}
+          >
+            {t.icon}
+            <span className="whitespace-nowrap">{t.label}</span>
+            {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" />}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

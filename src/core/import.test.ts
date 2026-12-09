@@ -4,9 +4,21 @@ import { polarize, sectionRadius, type Loop } from './outline'
 import { parseDxf } from '../import/dxf'
 import { buildMeshData, decodeGrid, encodeGrid, parseStl, resampleMesh } from '../import/mesh'
 import { parseSession, serializeSession } from '../io/session'
-import { defaultProject } from './defaults'
+import { defaultProject as baseDefaultProject } from './defaults'
 import { makeSurface } from './surface'
 import { generateToolpath } from './toolpath'
+
+/** The settings these tests were written against (before the first-run defaults followed the test print). */
+function defaultProject() {
+  const p = baseDefaultProject()
+  p.design.shrinkage = 0
+  p.print.nozzle = 4
+  p.print.baseSpacing = 4
+  p.print.baseFlow = 0.75
+  p.print.basePattern = 'concentric'
+  return p
+}
+
 
 const circle = (r: number, n = 200, cx = 0, cy = 0): Loop =>
   Array.from({ length: n + 1 }, (_, i) => [cx + r * Math.cos((i / n) * Math.PI * 2), cy + r * Math.sin((i / n) * Math.PI * 2)])

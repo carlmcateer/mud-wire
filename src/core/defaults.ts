@@ -44,8 +44,9 @@ export function defaultDesign(): Design {
     source: 'revolve',
     section: null,
     mesh: null,
-    points: PRESETS[0].points.map((q) => ({ ...q })),
-    shrinkage: 0,
+    // First-run setup matches the lab's last good test print (Dec 2026): bottle, 13 % shrinkage, 8 mm nozzle.
+    points: PRESETS.find((q) => q.id === 'bottle')!.points.map((q) => ({ ...q })),
+    shrinkage: 13,
     texture: { type: 'none', amplitude: 3, count: 12, everyNLayers: 4, startOffset: 0 },
   }
 }
@@ -53,7 +54,7 @@ export function defaultDesign(): Design {
 export function defaultPrint(): PrintSettings {
   return {
     mode: 'spiral',
-    nozzle: 4,
+    nozzle: 8,
     layerHeight: 3.5,
     feedrate: 700,
     travelFeedrate: 2500,
@@ -64,9 +65,9 @@ export function defaultPrint(): PrintSettings {
     baseLayers: 3,
     baseMode: 'oversized',
     baseMargin: 20,
-    basePattern: 'concentric',
-    baseSpacing: 4,
-    baseFlow: 0.75,
+    basePattern: 'alternate',
+    baseSpacing: 8,
+    baseFlow: 0.5,
     originX: 0,
     originY: 0,
     startGcode: DEFAULT_START_GCODE,
