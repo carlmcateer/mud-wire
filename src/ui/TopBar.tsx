@@ -1,4 +1,6 @@
-import { Box, Download, FolderOpen, Monitor, Moon, Route, Save, Spline, Sun } from 'lucide-react'
+import { Box, Cylinder, Download, FolderOpen, Info, Monitor, Moon, Route, Save, Spline, Sun } from 'lucide-react'
+import { useState } from 'react'
+import { About } from './About'
 import { useStore, type ThemeMode, type View } from '../state/store'
 import { Button, Segmented } from './controls'
 import { ACCEPT, pickFile, saveSession } from './files'
@@ -10,6 +12,7 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
   const theme = useStore((s) => s.theme)
   const name = useStore((s) => s.project.design.name)
   const { setView, setTheme, updateDesign } = useStore.getState()
+  const [about, setAbout] = useState(false)
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
       <div className="flex w-[276px] items-center gap-2.5">
@@ -33,6 +36,7 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
             { value: 'profile', label: <><Spline size={15} /> Profile</> },
             { value: '3d', label: <><Box size={15} /> 3D</> },
             { value: 'toolpath', label: <><Route size={15} /> Toolpath</> },
+            { value: 'preview', label: <><Cylinder size={15} /> Preview</> },
           ]}
         />
       </div>
@@ -47,10 +51,14 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
         <Button variant="ghost" title={`Theme: ${theme}`} onClick={() => setTheme(THEME_NEXT[theme])}>
           {theme === 'system' ? <Monitor size={16} /> : theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
         </Button>
+        <Button variant="ghost" title="About Mud Wire" onClick={() => setAbout(true)}>
+          <Info size={16} />
+        </Button>
         <Button variant="primary" onClick={onExport} disabled={!canExport} className="ml-1">
           <Download size={15} /> Export G-code
         </Button>
       </div>
+      {about && <About onClose={() => setAbout(false)} />}
     </header>
   )
 }

@@ -51,6 +51,28 @@ export function defaultDesign(): Design {
   }
 }
 
+/**
+ * One preset per nozzle, applied when a nozzle is picked. Only 8 mm has been test-printed (Dec 2026); the others
+ * scale its layer height (3.5 / 8 of the nozzle) and use the nozzle as the base line width. Edit here as the lab
+ * tests more nozzles.
+ */
+export const NOZZLE_PRESETS: { nozzle: number; tested: boolean; layerHeight: number; feedrate: number; flow: number; baseSpacing: number }[] = [
+  2, 3, 4, 5, 6, 8,
+].map((n) => ({
+  nozzle: n,
+  tested: n === 8,
+  layerHeight: Math.round(n * (3.5 / 8) * 10) / 10,
+  feedrate: 700,
+  flow: 1,
+  baseSpacing: n,
+}))
+
+export function nozzlePreset(n: number): Partial<PrintSettings> {
+  const p = NOZZLE_PRESETS.find((q) => q.nozzle === n)
+  if (!p) return { nozzle: n, baseSpacing: n }
+  return { nozzle: p.nozzle, layerHeight: p.layerHeight, feedrate: p.feedrate, flow: p.flow, baseSpacing: p.baseSpacing }
+}
+
 export function defaultPrint(): PrintSettings {
   return {
     mode: 'spiral',
@@ -132,7 +154,7 @@ export function normalizeProject(raw: unknown): Project {
   const design: Design = { ...d.design, ...rd }
   design.name = str(rd.name, d.design.name, 200)
   design.printerId = str(rd.printerId, d.design.printerId, 50)
-  design.shrinkage = num(rd.shrinkage, 0, 40, 0)
+  design.shrinkage = num(rd.shrinkage, 0, 40, d.design.shrinkage)
   design.texture = sanitizeTexture({ ...d.design.texture, ...(rd.texture ?? {}) })
   const pts = Array.isArray(rd.points) ? rd.points.filter((q) => q && typeof q === 'object') : []
   design.points = (pts.length >= 2 ? pts : d.design.points)
@@ -155,6 +177,7 @@ export function normalizeProject(raw: unknown): Project {
       Math.floor((m.radii.length * 3) / 4 / 4) < (m.zSteps + 1) * m.thetaSteps)
   )
     design.mesh = null
+  if (design.mesh && design.mesh.scaleR !== undefined) design.mesh.scaleR = num(design.mesh.scaleR, 0.05, 20, 1)
   if (design.source === 'section' && !design.section) design.source = 'revolve'
   if (design.source === 'mesh' && !design.mesh) design.source = 'revolve'
   const rp = (r.print && typeof r.print === 'object' ? r.print : {}) as Partial<PrintSettings>

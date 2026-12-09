@@ -4,9 +4,10 @@ import { defaultProject, normalizeProject, sanitizePrint, sanitizeTexture } from
 import type { ControlPoint, Design, FormSource, MeshData, PrintSettings, Project, SectionData, TextureSettings } from '../core/types'
 import type { RawMesh } from '../import/mesh'
 
-export type View = 'profile' | '3d' | 'toolpath'
-export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base'
-const SIDEBAR_TABS: SidebarTab[] = ['start', 'form', 'texture', 'wall', 'base']
+export type View = 'profile' | '3d' | 'toolpath' | 'preview'
+export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base' | 'review'
+const SIDEBAR_TABS: SidebarTab[] = ['start', 'form', 'texture', 'wall', 'base', 'review']
+const VIEWS: View[] = ['profile', '3d', 'toolpath', 'preview']
 export type ThemeMode = 'system' | 'light' | 'dark'
 
 export interface Notice {
@@ -22,10 +23,16 @@ interface State {
   busy: string | null
   view: View
   sidebarTab: SidebarTab
+  /** Height and diameter scale together. */
+  aspectLock: boolean
+  /** The rotating showcase animation is playing. */
+  showcase: boolean
   theme: ThemeMode
   selected: number | null
   setView: (v: View) => void
   setSidebarTab: (t: SidebarTab) => void
+  setAspectLock: (v: boolean) => void
+  setShowcase: (v: boolean) => void
   setTheme: (t: ThemeMode) => void
   setSelected: (i: number | null) => void
   updateDesign: (p: Partial<Design>) => void
@@ -95,6 +102,8 @@ export const useStore = create<State>()(
       project: defaultProject(),
       view: 'profile',
       sidebarTab: 'start',
+      aspectLock: false,
+      showcase: false,
       theme: 'system',
       selected: null,
       pendingMesh: null,
@@ -102,6 +111,8 @@ export const useStore = create<State>()(
       busy: null,
       setView: (view) => set({ view }),
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
+      setAspectLock: (aspectLock) => set({ aspectLock }),
+      setShowcase: (showcase) => set({ showcase }),
       setTheme: (theme) => set({ theme }),
       setSelected: (selected) => set({ selected }),
       updateDesign: (p) =>
@@ -171,11 +182,12 @@ export const useStore = create<State>()(
       name: 'mud-wire-v1',
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
-        return { ...current, ...p, sidebarTab, project: normalizeProject(p.project) }
+        const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, project: normalizeProject(p.project) }
       },
     },
   ),

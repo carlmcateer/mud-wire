@@ -316,3 +316,68 @@ describe('first-run defaults', () => {
     expect(p.print).toMatchObject({ nozzle: 8, layerHeight: 3.5, feedrate: 700, flow: 1, baseMode: 'oversized', baseMargin: 20, basePattern: 'alternate', baseSpacing: 8, baseFlow: 0.5 })
   })
 })
+
+describe('v0.4 checks', () => {
+  it('mesh scaleR scales the radius', async () => {
+    const p = defaultProject()
+    // A simple mesh: a 50 mm radius cylinder grid, encoded like an import.
+    const { encodeGrid } = await import('../import/mesh')
+    const T = 16
+    const Z = 4
+    const grid = new Float32Array((Z + 1) * T).fill(50)
+    p.design.source = 'mesh'
+    p.design.mesh = { name: 'cyl', height: 100, thetaSteps: T, zSteps: Z, radii: encodeGrid(grid) }
+    expect(makeSurface(p).plain(0, 50)).toBeCloseTo(50, 3)
+    p.design.mesh = { ...p.design.mesh, scaleR: 1.5 }
+    expect(makeSurface(p).plain(0, 50)).toBeCloseTo(75, 3)
+    expect(makeSurface(p).maxR).toBeCloseTo(75, 3)
+  })
+
+  it('warns to remove the WASP 40100 shelf above 450 mm printed height only', () => {
+    const shelf = (h: number) => {
+      const p = cylinder(50, h)
+      return generateToolpath(p).warnings.some((w) => w.text.includes('shelf'))
+    }
+    expect(shelf(440)).toBe(false)
+    expect(shelf(460)).toBe(true)
+  })
+
+  it('nozzle presets: 8 mm is the tested print; others scale its layer height and set the line width', async () => {
+    const { NOZZLE_PRESETS, nozzlePreset } = await import('./defaults')
+    const p8 = NOZZLE_PRESETS.find((q) => q.nozzle === 8)!
+    expect(p8).toMatchObject({ tested: true, layerHeight: 3.5, baseSpacing: 8, feedrate: 700, flow: 1 })
+    expect(nozzlePreset(4)).toMatchObject({ nozzle: 4, layerHeight: 1.8, baseSpacing: 4 })
+    expect(NOZZLE_PRESETS.filter((q) => q.tested).length).toBe(1)
+  })
+
+  it('bead preview skips travels and stays within its point budget', async () => {
+    const { buildBead } = await import('./bead')
+    const p = cylinder(50, 60)
+    p.print.baseMode = 'oversized'
+    const tp = generateToolpath(p)
+    const bead = buildBead(tp, 4, 4, 3.5)
+    // Every triangle's vertices are within one bead of the path (no bridges across travels).
+    expect(bead.index.length).toBeGreaterThan(0)
+    expect(bead.drawUpTo[tp.count - 1]).toBe(bead.index.length)
+    expect(bead.thinned).toBe(false)
+    const small = buildBead(tp, 4, 4, 3.5, 500)
+    expect(small.thinned).toBe(true)
+    expect(small.position.length / 3 / 8).toBeLessThanOrEqual(500 + 2 * 50)
+    // Edges never span a lift-travel (> 30 mm).
+    const P = bead.position
+    for (let t = 0; t < bead.index.length; t += 3) {
+      const a = bead.index[t] * 3
+      const b = bead.index[t + 1] * 3
+      expect(Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2])).toBeLessThan(30)
+    }
+  })
+})
+
+describe('loading', () => {
+  it('a first visit (nothing saved) gets the default shrinkage; saved values are kept', async () => {
+    const { normalizeProject } = await import('./defaults')
+    expect(normalizeProject(undefined).design.shrinkage).toBe(13)
+    expect(normalizeProject({ design: { shrinkage: 0 } }).design.shrinkage).toBe(0)
+    expect(normalizeProject({ design: { shrinkage: 8 } }).design.shrinkage).toBe(8)
+  })
+})

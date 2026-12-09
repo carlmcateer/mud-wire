@@ -1,18 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-import { Pause, Play, SkipBack } from 'lucide-react'
-import { formatDuration } from '../core/gcode'
 import { getPrinter } from '../core/printers'
 import { MoveKind, type Toolpath } from '../core/toolpath'
 import type { Project } from '../core/types'
 import { Scene } from './Scene'
+import { PlaybackBar, usePlayback } from './Playback'
 import { useResolvedTheme } from './theme'
-
-const SPEEDS = [10, 50, 200, 1000]
 
 function colorsFor(tp: Toolpath, dark: boolean) {
   const n = tp.count
@@ -89,112 +86,17 @@ function Path({ tp, upto, dark }: { tp: Toolpath; upto: number; dark: boolean })
   )
 }
 
-function findIndex(time: Float32Array, t: number) {
-  let lo = 0
-  let hi = time.length - 1
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (time[mid] < t) lo = mid + 1
-    else hi = mid
-  }
-  return lo
-}
-
 export function ToolpathView({ project, tp }: { project: Project; tp: Toolpath }) {
   const dark = useResolvedTheme() === 'dark'
   const printer = getPrinter(project.design.printerId)
-  const total = tp.stats.time
-  const [frac, setFrac] = useState(1)
-  const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(200)
-  const raf = useRef(0)
-
-  useEffect(() => {
-    if (!playing) return
-    let last = performance.now()
-    const tick = (now: number) => {
-      const dt = (now - last) / 1000
-      last = now
-      setFrac((f) => {
-        const next = f + (dt * speed) / Math.max(total, 1)
-        if (next >= 1) {
-          setPlaying(false)
-          return 1
-        }
-        return next
-      })
-      raf.current = requestAnimationFrame(tick)
-    }
-    raf.current = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf.current)
-  }, [playing, speed, total])
-
-  const upto = frac >= 1 ? tp.count - 1 : findIndex(tp.time, frac * total)
-  const z = tp.pos[Math.min(upto, tp.count - 1) * 3 + 2] ?? 0
-  const layer = Math.max(0, Math.floor(z / project.print.layerHeight + 1e-6))
+  const pb = usePlayback(tp)
 
   return (
     <div className="relative h-full w-full">
       <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={tp.stats.height} radius={tp.stats.maxDiameter / 2} bedRadius={printer.diameter / 2}>
-        <Path tp={tp} upto={upto} dark={dark} />
+        <Path tp={tp} upto={pb.upto} dark={dark} />
       </Scene>
-
-      <div className="absolute inset-x-4 bottom-4 mx-auto flex max-w-3xl items-center gap-3 rounded-xl border border-line bg-panel/90 px-3 py-2 shadow-lg backdrop-blur">
-        <button
-          type="button"
-          title="Restart"
-          onClick={() => {
-            setFrac(0)
-            setPlaying(true)
-          }}
-          className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-fg"
-        >
-          <SkipBack size={16} />
-        </button>
-        <button
-          type="button"
-          title={playing ? 'Pause' : 'Play'}
-          onClick={() => {
-            if (!playing && frac >= 1) setFrac(0)
-            setPlaying(!playing)
-          }}
-          className="rounded-full bg-accent p-2 text-accent-fg hover:brightness-110"
-        >
-          {playing ? <Pause size={16} /> : <Play size={16} />}
-        </button>
-        <input
-          type="range"
-          aria-label="Toolpath progress"
-          min={0}
-          max={1000}
-          value={Math.round(frac * 1000)}
-          onChange={(e) => {
-            setPlaying(false)
-            setFrac(Number(e.target.value) / 1000)
-          }}
-          className="h-1.5 flex-1 cursor-pointer"
-        />
-        <div className="w-44 text-right text-[11px] leading-tight tabular-nums text-muted">
-          <div>
-            Layer {layer} · Z {z.toFixed(1)} mm
-          </div>
-          <div>
-            {formatDuration(frac * total)} / {formatDuration(total)}
-          </div>
-        </div>
-        <select
-          value={speed}
-          onChange={(e) => setSpeed(Number(e.target.value))}
-          title="Simulation speed"
-          className="rounded-md border border-line bg-panel-2 px-1.5 py-1 text-xs outline-none"
-        >
-          {SPEEDS.map((s) => (
-            <option key={s} value={s}>
-              {s}×
-            </option>
-          ))}
-        </select>
-      </div>
+      <PlaybackBar pb={pb} tp={tp} layerHeight={project.print.layerHeight} />
 
       <div className="pointer-events-none absolute left-4 top-4 flex gap-3 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
         <span className="flex items-center gap-1.5">

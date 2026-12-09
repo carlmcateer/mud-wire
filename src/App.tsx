@@ -10,6 +10,8 @@ import { TopBar } from './ui/TopBar'
 import { ProfileEditor } from './ui/ProfileEditor'
 import { Vase3D } from './ui/Vase3D'
 import { ToolpathView } from './ui/ToolpathView'
+import { PreviewView } from './ui/PreviewView'
+import { Showcase } from './ui/Showcase'
 import { StatsPanel } from './ui/StatsPanel'
 import { MeshImportDialog } from './ui/MeshImportDialog'
 import { fileKind, KIND_LABEL, openFile, type FileKind } from './ui/files'
@@ -20,6 +22,7 @@ export default function App() {
   useApplyTheme()
   const project = useStore((s) => s.project)
   const view = useStore((s) => s.view)
+  const showcase = useStore((s) => s.showcase)
   // Heavy geometry follows the editor with a small lag so dragging stays smooth.
   const deferred = useDeferredValue(project)
   const lut = useMemo(() => buildProfile(deferred.design.points), [deferred.design.points])
@@ -38,14 +41,16 @@ export default function App() {
     <div className="flex h-full flex-col">
       <TopBar onExport={exportGcode} canExport={tp.count > 1} />
       <div className="flex min-h-0 flex-1">
-        <Sidebar />
+        <Sidebar tp={tp} />
         <main className="relative min-w-0 flex-1">
           {view === 'profile' && <ProfileEditor surface={surface} />}
           {view === '3d' && <Vase3D project={deferred} surface={surface} />}
           {view === 'toolpath' && <ToolpathView project={deferred} tp={tp} />}
+          {view === 'preview' && <PreviewView project={deferred} tp={tp} />}
           <div className="pointer-events-none absolute right-4 top-4">
             <StatsPanel tp={tp} busy={busy} />
           </div>
+          {showcase && tp.count > 1 && <Showcase project={deferred} surface={surface} tp={tp} />}
           <Toast />
         </main>
       </div>

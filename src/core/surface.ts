@@ -34,11 +34,14 @@ interface MeshGrid {
   maxR: number
   minR: number
   maxOverhang: number
+  /** Radial scale (MeshData.scaleR). */
+  sR: number
 }
 
 let meshCache: MeshGrid | null = null
 function meshGrid(m: MeshData): MeshGrid {
-  if (meshCache && meshCache.data.radii === m.radii) return meshCache
+  const sR = m.scaleR ?? 1
+  if (meshCache && meshCache.data.radii === m.radii && meshCache.data.height === m.height && meshCache.sR === sR) return meshCache
   const grid = decodeGrid(m.radii)
   const T = m.thetaSteps
   const rows = m.zSteps + 1
@@ -49,19 +52,19 @@ function meshGrid(m: MeshData): MeshGrid {
   const dz = m.height / m.zSteps
   for (let j = 0; j < rows; j++) {
     for (let k = 0; k < T; k++) {
-      const r = grid[j * T + k]
+      const r = grid[j * T + k] * sR
       rowMax[j] = Math.max(rowMax[j], r)
       maxR = Math.max(maxR, r)
       minR = Math.min(minR, r)
       // Overhang measured over ~3 mm of height to ignore facet noise.
       const step = Math.max(1, Math.round(3 / dz))
       if (j >= step) {
-        const dr = Math.abs(r - grid[(j - step) * T + k])
+        const dr = Math.abs(r - grid[(j - step) * T + k] * sR)
         maxOverhang = Math.max(maxOverhang, (Math.atan2(dr, dz * step) * 180) / Math.PI)
       }
     }
   }
-  meshCache = { data: m, grid, rowMax, maxR, minR, maxOverhang }
+  meshCache = { data: m, grid, rowMax, maxR, minR, maxOverhang, sR }
   return meshCache
 }
 
@@ -77,7 +80,7 @@ function meshLookup(g: MeshGrid, theta: number, zd: number): number {
   const G = g.grid
   const a = G[j * T + (k % T)] * (1 - tk) + G[j * T + ((k + 1) % T)] * tk
   const b = G[(j + 1) * T + (k % T)] * (1 - tk) + G[(j + 1) * T + ((k + 1) % T)] * tk
-  return a * (1 - tj) + b * tj
+  return (a * (1 - tj) + b * tj) * g.sR
 }
 
 export function makeSurface(project: Project, lut = buildProfile(project.design.points)): Surface {

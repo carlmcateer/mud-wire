@@ -461,6 +461,8 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
 
   // --- Checks
   if (!surface.monotonic) warnings.push({ level: 'error', text: 'The profile folds back down on itself. Keep control points in rising height order.' })
+  if (printer.shelfHeight && H > printer.shelfHeight && H <= printer.height)
+    warnings.push({ level: 'warn', text: `Printed height ${H.toFixed(0)} mm is over ${printer.shelfHeight} mm — remove the shelf on the ${printer.name} before printing.` })
   if (H > printer.height) warnings.push({ level: 'error', text: `Height ${H.toFixed(0)} mm exceeds the ${printer.name} limit of ${printer.height} mm.` })
   const reach = maxR + Math.hypot(ox, oy) + print.nozzle / 2
   if (reach > printer.diameter / 2) warnings.push({ level: 'error', text: `Vase reaches ${(reach * 2).toFixed(0)} mm across — the bed is Ø${printer.diameter} mm.` })

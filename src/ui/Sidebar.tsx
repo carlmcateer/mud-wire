@@ -1,7 +1,11 @@
-import { Layers, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw } from 'lucide-react'
+import { Layers, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw, Link, Unlink, ClipboardCheck, FileDown, Clapperboard, AlertTriangle, OctagonAlert, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ACCEPT, pickFile, saveSession } from './files'
-import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, defaultPrint } from '../core/defaults'
+import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, NOZZLE_PRESETS, defaultPrint, nozzlePreset } from '../core/defaults'
+import { makeSurface } from '../core/surface'
+import type { Toolpath } from '../core/toolpath'
+import type { Project } from '../core/types'
+import { summaryRows } from '../io/summary'
 import { PRINTERS, getPrinter } from '../core/printers'
 import { buildProfile } from '../core/profile'
 import { useMemo, useState } from 'react'
@@ -9,9 +13,7 @@ import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
 import { Button, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
 
-const NOZZLES = [2, 3, 4, 5, 6, 8]
-
-export function Sidebar() {
+export function Sidebar({ tp }: { tp: Toolpath }) {
   const project = useStore((s) => s.project)
   const selected = useStore((s) => s.selected)
   const { updateDesign, updatePrint, updateTexture, setPoints, movePoint, deletePoint, addPoint, setSelected } = useStore.getState()
@@ -26,8 +28,20 @@ export function Sidebar() {
   const tab = useStore((s) => s.sidebarTab)
   const setSidebarTab = useStore((s) => s.setSidebarTab)
   const meshMode = design.source === 'mesh'
-  const scalePoints = (fz: number, fr: number) =>
+  const aspectLock = useStore((s) => s.aspectLock)
+  const setAspectLock = useStore((s) => s.setAspectLock)
+  const surface = useMemo(() => makeSurface(project), [project])
+  const shrinkScale = surface.scale
+  // Fired (design) size: the profile's, or the imported mesh's.
+  const fired = meshMode ? { h: surface.height / shrinkScale, d: (2 * surface.maxR) / shrinkScale } : { h: height, d: maxR * 2 }
+  /** Scale the form: fz on height, fr on radius. */
+  const resize = (fz: number, fr: number) => {
+    if (meshMode && design.mesh) {
+      updateDesign({ mesh: { ...design.mesh, height: design.mesh.height * fz, scaleR: (design.mesh.scaleR ?? 1) * fr } })
+      return
+    }
     setPoints(pts.map((p) => ({ ...p, z: p.z * fz, r: p.r * fr })))
+  }
 
   return (
     <aside className="flex h-full w-[300px] shrink-0 flex-col border-r border-line bg-panel">
@@ -94,34 +108,60 @@ export function Sidebar() {
         <p className="text-[11px] text-muted">
           Build volume Ø{printer.diameter} × {printer.height} mm
         </p>
-        <div>
-          <div className="mb-1 text-xs text-muted">Nozzle diameter</div>
-          <div className="flex gap-1">
-            {NOZZLES.map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => updatePrint({ nozzle: n, baseSpacing: n })}
-                className={`flex-1 rounded-md border py-1 text-xs tabular-nums ${
-                  print.nozzle === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line hover:border-muted'
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
       </Section>
 
         </>
       )}
       {tab === 'form' && (
         <>
+      <Section title="Size" icon={<Ruler size={15} />}>
+        <NumberField
+          label="Height"
+          unit="mm"
+          value={Math.round(fired.h)}
+          min={20}
+          max={printer.height}
+          step={1}
+          onChange={(v) => fired.h > 0 && v > 0 && resize(v / fired.h, aspectLock ? v / fired.h : 1)}
+          hint={`Final size after firing. Printed ${Math.round(fired.h * shrinkScale)} mm tall with ${design.shrinkage}% shrinkage.`}
+        />
+        <button
+          type="button"
+          onClick={() => setAspectLock(!aspectLock)}
+          aria-pressed={aspectLock}
+          title={aspectLock ? 'Height and diameter scale together' : 'Height and diameter change independently'}
+          className={`-my-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] ${aspectLock ? 'text-accent' : 'text-muted hover:text-fg'}`}
+        >
+          {aspectLock ? <Link size={13} /> : <Unlink size={13} />}
+          {aspectLock ? 'Proportions locked' : 'Lock proportions'}
+        </button>
+        <NumberField
+          label="Max diameter"
+          unit="mm"
+          value={Math.round(fired.d)}
+          min={20}
+          max={printer.diameter}
+          step={1}
+          onChange={(v) => fired.d > 0 && v > 0 && resize(aspectLock ? v / fired.d : 1, v / fired.d)}
+          hint={`Final size after firing. Printed ${Math.round(fired.d * shrinkScale)} mm across.`}
+        />
+        <NumberField
+          label="Shrinkage compensation"
+          unit="%"
+          value={design.shrinkage}
+          min={0}
+          max={20}
+          step={0.5}
+          hint="How much your clay shrinks from wet to fired. The print is scaled up so it fires to the size above."
+          onChange={(v) => updateDesign({ shrinkage: v })}
+        />
+      </Section>
+
       <Section
         title={design.source === 'section' ? 'Shape · guide curve' : 'Shape'}
         icon={<Spline size={15} />}
         disabled={meshMode}
-        note={meshMode ? 'Using an imported mesh — remove it (or pick another form above) to edit the shape.' : undefined}
+        note={meshMode ? 'Using an imported mesh — its shape comes from the file. Size and shrinkage above still apply.' : undefined}
       >
         {design.source === 'section' && (
           <p className="rounded-lg bg-accent-soft p-2.5 text-[11px] leading-snug text-fg">
@@ -143,25 +183,6 @@ export function Sidebar() {
             ))}
           </div>
         </div>
-        <NumberField
-          label="Height"
-          unit="mm"
-          value={Math.round(height)}
-          min={20}
-          max={printer.height}
-          step={1}
-          onChange={(v) => height > 0 && v > 0 && scalePoints(v / height, 1)}
-        />
-        <NumberField
-          label="Max diameter"
-          unit="mm"
-          value={Math.round(maxR * 2)}
-          min={20}
-          max={printer.diameter}
-          step={1}
-          onChange={(v) => maxR > 0 && v > 0 && scalePoints(1, v / 2 / maxR)}
-        />
-
         <div className="rounded-lg border border-line bg-panel-2/60 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold">
@@ -216,16 +237,6 @@ export function Sidebar() {
           )}
         </div>
 
-        <NumberField
-          label="Shrinkage compensation"
-          unit="%"
-          value={design.shrinkage}
-          min={0}
-          max={20}
-          step={0.5}
-          hint="Height and diameter are the fired size; the print is scaled up to allow for shrinkage."
-          onChange={(v) => updateDesign({ shrinkage: v })}
-        />
         <Row label="Polygon sides / corner radius"><ComingSoon /></Row>
         <Row label="Twist"><ComingSoon /></Row>
       </Section>
@@ -274,7 +285,26 @@ export function Sidebar() {
       )}
       {tab === 'wall' && (
         <>
-      <Section title="Wall" icon={<Layers size={15} />}>
+      <Section title="General" icon={<Layers size={15} />}>
+        <div>
+          <div className="mb-1 text-xs text-muted">Nozzle</div>
+          <select
+            value={print.nozzle}
+            onChange={(e) => updatePrint(nozzlePreset(Number(e.target.value)))}
+            aria-label="Nozzle"
+            className="w-full rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-[13px] outline-none focus:border-accent"
+          >
+            {!NOZZLE_PRESETS.some((q) => q.nozzle === print.nozzle) && <option value={print.nozzle}>{print.nozzle} mm</option>}
+            {NOZZLE_PRESETS.map((q) => (
+              <option key={q.nozzle} value={q.nozzle}>
+                {q.nozzle} mm nozzle — {q.tested ? 'tested preset' : 'untested preset'}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-[11px] leading-snug text-muted">
+            Picking a nozzle sets its layer height, feedrate, flow and base line width. You can adjust them after.
+          </p>
+        </div>
         <Row label="Toolpath">
           <Segmented
             size="sm"
@@ -346,12 +376,17 @@ export function Sidebar() {
         ) : (
           <p className="text-[11px] leading-snug text-muted">Each base layer follows the profile at its own height, so the base continues the shape of the vase.</p>
         )}
-        <NumberField label="Line spacing" unit="mm" value={print.baseSpacing} min={1} max={10} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })} />
+      </Section>
+
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
+        <NumberField label="Line width" unit="mm" value={print.baseSpacing} min={1} max={20} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })}
+          hint={`Distance between base lines. Set to the nozzle (${print.nozzle} mm) when you pick a nozzle.`} />
         <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })} />
       </Section>
 
         </>
       )}
+      {tab === 'review' && <ReviewTab project={project} tp={tp} />}
       <p className="px-4 py-4 text-[11px] leading-snug text-muted">
         Everything runs locally in your browser — nothing is uploaded. Your work is saved automatically on this device.
       </p>
@@ -364,13 +399,14 @@ const TABS: { id: SidebarTab; label: string; icon: ReactNode }[] = [
   { id: 'start', label: 'Start', icon: <FolderOpen size={16} /> },
   { id: 'form', label: 'Form', icon: <Spline size={16} /> },
   { id: 'texture', label: 'Texture', icon: <Waves size={16} /> },
-  { id: 'wall', label: 'Slice wall', icon: <Layers size={16} /> },
-  { id: 'base', label: 'Slice base', icon: <CircleDot size={16} /> },
+  { id: 'wall', label: 'General', icon: <Layers size={16} /> },
+  { id: 'base', label: 'Base', icon: <CircleDot size={16} /> },
+  { id: 'review', label: 'Review', icon: <ClipboardCheck size={16} /> },
 ]
 
 function TabBar({ tab, onChange }: { tab: SidebarTab; onChange: (t: SidebarTab) => void }) {
   return (
-    <div role="tablist" aria-label="Settings" className="grid shrink-0 grid-cols-5 border-b border-line bg-panel">
+    <div role="tablist" aria-label="Settings" className="grid shrink-0 grid-cols-6 border-b border-line bg-panel">
       {TABS.map((t) => {
         const active = tab === t.id
         return (
@@ -391,6 +427,64 @@ function TabBar({ tab, onChange }: { tab: SidebarTab; onChange: (t: SidebarTab) 
         )
       })}
     </div>
+  )
+}
+
+function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
+  const showcase = useStore((s) => s.showcase)
+  const setShowcase = useStore((s) => s.setShowcase)
+  const notify = useStore((s) => s.notify)
+  const [saving, setSaving] = useState(false)
+  const rows = summaryRows(project, tp)
+  return (
+    <>
+      <Section title="Summary" icon={<ClipboardCheck size={15} />}>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+          {rows.map(([k, v, strong]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted">{k}</dt>
+              <dd className={`text-right tabular-nums ${strong ? 'font-semibold text-accent' : 'font-medium'}`}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {tp.warnings.length === 0 ? (
+          <p className="text-[11px] text-muted">No warnings — ready to print.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {tp.warnings.map((w, i) => (
+              <div key={i} className={`flex gap-2 rounded-lg border p-2 text-[11px] leading-snug ${w.level === 'error' ? 'border-danger/50 text-danger' : 'border-warn/50 text-warn'}`}>
+                {w.level === 'error' ? <OctagonAlert size={14} className="mt-px shrink-0" /> : <AlertTriangle size={14} className="mt-px shrink-0" />}
+                <span>{w.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+      <Section title="Present" icon={<Clapperboard size={15} />}>
+        <Button className="w-full" variant={showcase ? 'primary' : undefined} onClick={() => setShowcase(!showcase)}>
+          <Clapperboard size={14} /> {showcase ? 'Stop showcase' : 'Play showcase'}
+        </Button>
+        <p className="text-[11px] leading-snug text-muted">A slow turntable that fades from profile to 3D, toolpath and printed preview. Press Esc or click to stop.</p>
+        <Button
+          className="w-full"
+          disabled={saving || tp.count < 2}
+          onClick={async () => {
+            setSaving(true)
+            try {
+              const { saveReport } = await import('../io/report')
+              await saveReport(project, tp)
+            } catch (err) {
+              notify({ kind: 'error', text: `Could not make the report: ${err instanceof Error ? err.message : String(err)}` })
+            } finally {
+              setSaving(false)
+            }
+          }}
+        >
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} Save PDF report
+        </Button>
+        <p className="text-[11px] leading-snug text-muted">Views of the part, the print summary and the nozzle it needs — to pin by the printer or share.</p>
+      </Section>
+    </>
   )
 }
 

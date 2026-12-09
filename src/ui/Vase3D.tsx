@@ -4,8 +4,9 @@ import type { Surface } from '../core/surface'
 import type { Project } from '../core/types'
 import { getPrinter } from '../core/printers'
 import { Scene } from './Scene'
+import { ShrinkLegend } from './ProfileEditor'
 
-function buildVaseGeometry(surface: Surface, project: Project) {
+export function buildVaseGeometry(surface: Surface, project: Project) {
   const H = surface.height
   const h = project.print.layerHeight
   const cols = Math.min(Math.max(project.print.pointsPerRev, 96), 480)
@@ -57,16 +58,29 @@ function buildVaseGeometry(surface: Surface, project: Project) {
 export function Vase3D({ project, surface }: { project: Project; surface: Surface }) {
   const geo = useMemo(() => buildVaseGeometry(surface, project), [surface, project])
   const printer = getPrinter(project.design.printerId)
+  // The solid shows the fired size (as in the Profile view); a faint ghost shows the printed size.
+  const sc = surface.scale
+  const ghost = sc > 1.0001
   return (
-    <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={surface.height} radius={surface.maxR} bedRadius={printer.diameter / 2}>
-      <mesh geometry={geo.wall}>
-        <meshStandardMaterial color="#c8825a" roughness={0.82} metalness={0} side={THREE.DoubleSide} />
-      </mesh>
-      {geo.floor && (
-        <mesh geometry={geo.floor}>
-          <meshStandardMaterial color="#b97550" roughness={0.9} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-    </Scene>
+    <div className="relative h-full w-full">
+      <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={surface.height} radius={surface.maxR} bedRadius={printer.diameter / 2}>
+        <group scale={1 / sc}>
+          <mesh geometry={geo.wall}>
+            <meshStandardMaterial color="#c8825a" roughness={0.82} metalness={0} side={THREE.DoubleSide} />
+          </mesh>
+          {geo.floor && (
+            <mesh geometry={geo.floor}>
+              <meshStandardMaterial color="#b97550" roughness={0.9} side={THREE.DoubleSide} />
+            </mesh>
+          )}
+        </group>
+        {ghost && (
+          <mesh geometry={geo.wall} renderOrder={2}>
+            <meshBasicMaterial color="#a8a29e" transparent opacity={0.13} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+        )}
+      </Scene>
+      {ghost && <ShrinkLegend shrinkage={project.design.shrinkage} />}
+    </div>
   )
 }

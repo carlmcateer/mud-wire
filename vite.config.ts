@@ -4,8 +4,12 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // BASE_PATH is set by the GitHub Pages workflow (e.g. /mud_wire/). Locally it is "/".
+// Shown in the About card: the date this build was made.
+const BUILD_DATE = new Date().toISOString().slice(0, 10)
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
+  define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE) },
   plugins: [
     react(),
     tailwindcss(),

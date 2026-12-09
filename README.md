@@ -8,7 +8,12 @@ Design vases for clay printing and generate G-code for the WASP 40100 LDM — en
 - **Base** — concentric rings that tween from a centre circle out to the wall's shape and texture, joined by short bridges (no spiral tail gap).
   *Oversized* (default) prints the base 20 mm past the wall to trim back while leather-hard; *Fitted* makes each base layer follow the profile.
   *Rings + lines* alternates ring layers with back-and-forth line layers inside one perimeter.
-- **Views** — 2D profile, 3D vase, toolpath preview with playback. Light / dark / system theme.
+- **Views** — 2D profile and 3D (fired size, with a faint ghost of the larger printed size), toolpath with playback, and a
+  *Preview* of the printed clay bead. Light / dark / system theme.
+- **Nozzles** — one preset per nozzle (Slice general tab). Only 8 mm is test-printed so far; the others are scaled from it
+  and marked untested — edit `NOZZLE_PRESETS` in `src/core/defaults.ts` as the lab tests more.
+- **Review** — print summary and warnings, a turntable *showcase* animation, and a one-page **PDF report** (views, summary,
+  the nozzle needed) to pin by the printer.
 - **Sessions** — *Save* writes a `.mudwire` file with the design, every setting and any imported shape; *Open…* (or drag the file onto the window) picks up where you left off.
 - **Extruded section** — upload an SVG or DXF outline (top view). It is extruded vertically and the profile curve acts as the loft guide: at each height it sets the section's widest radius.
 - **Imported mesh** — upload an STL or STEP to skip the design tools. It is centred, stood on the bed (choose Z/Y up and units) and sliced into one outer wall; the Shape panel is paused while it's in use. Textures still apply.

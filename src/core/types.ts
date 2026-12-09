@@ -50,6 +50,8 @@ export interface MeshData {
   zSteps: number
   /** Base64 Float32Array of (zSteps + 1) rows × thetaSteps radii; row j is at z = height · j / zSteps. */
   radii: string
+  /** Radial scale applied to the stored radii (set by the Max diameter field), default 1. */
+  scaleR?: number
 }
 
 export interface Design {
@@ -118,6 +120,8 @@ export interface Printer {
   diameter: number
   /** Printable height, mm. */
   height: number
+  /** Prints taller than this need the printer's shelf removed, mm. */
+  shelfHeight?: number
 }
 
 export interface Warning {

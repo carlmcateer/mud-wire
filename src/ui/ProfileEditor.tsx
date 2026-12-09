@@ -71,8 +71,10 @@ export function ProfileEditor({ surface }: { surface: Surface }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected, deletePoint, setSelected, meshMode])
 
-  const H = Math.max(lut.height, ...pts.map((p) => p.z), 10)
-  const R = Math.max(lut.maxR, ...pts.map((p) => p.r), 10) + amp
+  // Leave room for the printed (shrinkage-scaled) ghost.
+  const sc = surface.scale
+  const H = Math.max(lut.height * sc, ...pts.map((p) => p.z), 10)
+  const R = Math.max(lut.maxR * sc, ...pts.map((p) => p.r), 10) + amp * sc
   const liveBox: Box = useMemo(() => {
     const pad = Math.max(H, R * 2) * 0.1
     const w = (R + pad) * 2
@@ -130,6 +132,13 @@ export function ProfileEditor({ surface }: { surface: Surface }) {
     for (let i = 0; i < lut.curve.length; i++) if (lut.curve[i][1] <= zTop) m = Math.max(m, lut.curve[i][0])
     return m + amp + print.baseMargin / surface.scale
   }, [print.baseLayers, print.layerHeight, print.baseMode, print.baseMargin, lut, amp, surface.scale])
+  // Printed size: the fired shape scaled up by the shrinkage compensation.
+  const printedGhost = useMemo(() => {
+    if (sc <= 1.0001) return ''
+    const right = lut.curve.map(([r, z]) => `${(r + amp) * sc},${-z * sc}`)
+    const left = [...lut.curve].reverse().map(([r, z]) => `${-(r + amp) * sc},${-z * sc}`)
+    return `M${right.join(' L')} L${left.join(' L')}`
+  }, [lut, amp, sc])
   const silhouette = useMemo(() => {
     const right = lut.curve.map(([r, z]) => `${r},${-z}`)
     const left = [...lut.curve].reverse().map(([r, z]) => `${-r},${-z}`)
@@ -175,6 +184,9 @@ export function ProfileEditor({ surface }: { surface: Surface }) {
           )}
           {printer.height < -box.y && (
             <line x1={-pr} x2={pr} y1={-printer.height} y2={-printer.height} className="stroke-danger" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" opacity={0.6} />
+          )}
+          {printedGhost && (
+            <path d={printedGhost} fill="none" className="stroke-muted" strokeWidth={1.25} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.55} />
           )}
           {/* vase silhouette */}
           <path d={silhouette} className="fill-accent-soft" stroke="none" />
@@ -231,9 +243,10 @@ export function ProfileEditor({ surface }: { surface: Surface }) {
           <span className="text-muted">{design.mesh!.name} — silhouette (read-only)</span>
         </div>
       )}
+      {printedGhost && <ShrinkLegend shrinkage={design.shrinkage} offset={meshMode} />}
       <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] text-muted shadow-sm backdrop-blur">
         {meshMode
-          ? 'Imported mesh — remove it in “Session & form” to edit the profile'
+          ? 'Imported mesh — remove it in the Start tab to edit the profile'
           : design.source === 'section'
             ? 'Guide curve: sets the section’s widest radius at each height · Drag · Double-click to add'
             : 'Drag points · Double-click to add · Delete to remove · Sizes are fired size (mm)'}
@@ -261,6 +274,20 @@ function SectionInset({ radii, name }: { radii: number[]; name: string }) {
         <path d={d + ' Z'} className="fill-accent-soft stroke-accent" strokeWidth={0.03} />
       </svg>
       <div className="mt-1 truncate text-[10px] text-muted">{name}</div>
+    </div>
+  )
+}
+
+/** Legend for the fired shape and its faint printed-size ghost. */
+export function ShrinkLegend({ shrinkage, offset }: { shrinkage: number; offset?: boolean }) {
+  return (
+    <div className={`pointer-events-none absolute left-4 ${offset ? 'top-14' : 'top-4'} flex gap-3 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur`}>
+      <span className="flex items-center gap-1.5">
+        <i className="inline-block h-2 w-3 rounded-sm bg-accent" /> Fired size
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="inline-block h-0 w-3 border-t border-dashed border-muted" /> Printed (+{(100 / (100 - shrinkage) * 100 - 100).toFixed(0)}%)
+      </span>
     </div>
   )
 }
