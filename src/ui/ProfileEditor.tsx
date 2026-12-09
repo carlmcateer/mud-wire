@@ -120,6 +120,16 @@ export function ProfileEditor({ surface }: { surface: Surface }) {
   }, [lut, amp])
 
   const pr = printer.diameter / 2
+  // Oversized base outline (design size): widest point over the base and first wall laps, plus the trim margin.
+  const print = useStore((st) => st.project.print)
+  const baseR = useMemo(() => {
+    // Fitted bases follow the profile itself; only the oversized slab needs its own outline.
+    if (print.baseLayers <= 0 || print.baseMode !== 'oversized') return 0
+    const zTop = ((print.baseLayers + 3) * print.layerHeight) / surface.scale
+    let m = 0
+    for (let i = 0; i < lut.curve.length; i++) if (lut.curve[i][1] <= zTop) m = Math.max(m, lut.curve[i][0])
+    return m + amp + print.baseMargin / surface.scale
+  }, [print.baseLayers, print.layerHeight, print.baseMode, print.baseMargin, lut, amp, surface.scale])
   const silhouette = useMemo(() => {
     const right = lut.curve.map(([r, z]) => `${r},${-z}`)
     const left = [...lut.curve].reverse().map(([r, z]) => `${-r},${-z}`)
@@ -171,6 +181,9 @@ export function ProfileEditor({ surface }: { surface: Surface }) {
           {band && <path d={band} className="fill-accent" opacity={0.15} />}
           <path d={curvePath(-1)} fill="none" className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.7} />
           <path d={curvePath(1)} fill="none" className="stroke-accent" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+          {baseR > 0 && (
+            <line x1={-baseR} x2={baseR} y1={0} y2={0} className="stroke-accent" strokeWidth={5} strokeDasharray="10 6" vectorEffect="non-scaling-stroke" opacity={0.55} />
+          )}
           {/* control polygon */}
           <polyline points={pts.map((p) => `${p.r},${-p.z}`).join(' ')} fill="none" className="stroke-muted" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
         </g>

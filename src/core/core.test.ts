@@ -1,5 +1,5 @@
+import { makeSurface } from './surface'
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { defaultProject } from './defaults'
 import { generateGcode } from './gcode'
 import { evalNurbs, clampedKnots } from './nurbs'
@@ -66,15 +66,17 @@ describe('toolpath', () => {
     expect(Math.max(...Array.from({ length: tp.count }, (_, i) => zAt(i)))).toBeCloseTo(90, 3)
   })
 
-  it('E per mm matches the reference print (~0.69 at 4 mm nozzle, 3.5 mm layers)', () => {
-    const tp = generateToolpath(cylinder())
+  it('E per mm matches the calibration print (0.49 at 8 mm nozzle, 3.5 mm layers, flow 1)', () => {
+    const p = cylinder()
+    p.print.nozzle = 8
+    const tp = generateToolpath(p)
     const i = tp.count - 400
     const d = Math.hypot(
       tp.pos[i * 3] - tp.pos[i * 3 - 3],
       tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2],
       tp.pos[i * 3 + 2] - tp.pos[i * 3 - 1],
     )
-    expect(tp.e[i] / d).toBeCloseTo(0.7, 2)
+    expect(tp.e[i] / d).toBeCloseTo(0.49, 2)
   })
 
   it('never drops below the base once the wall starts', () => {
@@ -103,27 +105,10 @@ describe('gcode', () => {
     expect(g.trimEnd().endsWith('G90                         ;absolute positioning')).toBe(true)
   })
 
-  it('matches the reference file wall E ratio', () => {
-    let ref: string
-    try {
-      ref = readFileSync(new URL('../../reference/mud_pathTest 3.gcode', import.meta.url), 'utf8')
-    } catch {
-      return // reference file not present
-    }
-    const lines = ref.split('\n').filter((l) => /^G1 F700 X/.test(l))
-    const nums = lines.map((l) => l.match(/-?[\d.]+/g)!.map(Number))
-    const ratios: number[] = []
-    for (let i = nums.length - 500; i < nums.length; i++) {
-      const [, , x, y, z, e] = nums[i]
-      const [, , px, py, pz] = nums[i - 1]
-      ratios.push(e / Math.hypot(x - px, y - py, z - pz))
-    }
-    const refRatio = ratios.reduce((a, b) => a + b) / ratios.length
-    const p = cylinder()
-    const tp = generateToolpath(p)
-    const i = tp.count - 400
-    const d = Math.hypot(tp.pos[i * 3] - tp.pos[i * 3 - 3], tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2], tp.pos[i * 3 + 2] - tp.pos[i * 3 - 1])
-    expect(Math.abs(tp.e[i] / d - refRatio) / refRatio).toBeLessThan(0.1)
+  it('migrates the old default k (0.05) to the calibrated value', async () => {
+    const { normalizeProject } = await import('./defaults')
+    expect(normalizeProject({ print: { extrusionK: 0.05 } }).print.extrusionK).toBe(0.0175)
+    expect(normalizeProject({ print: { extrusionK: 0.03 } }).print.extrusionK).toBe(0.03)
   })
 })
 
@@ -181,4 +166,131 @@ describe('printer-safe output', () => {
       expect(line).toMatch(/^G1 F\d+ X-?[\d.]+ Y-?[\d.]+ Z[\d.]+( E[\d.]+)?$/)
     expect(gcodeFileName('Pot (test) №2', new Date(2026, 11, 9, 13, 5, 7))).toBe('Pot_test_No2_20261209_130507.gcode')
   })
+})
+
+describe('base', () => {
+  const baseMoves = (tp: ReturnType<typeof generateToolpath>) => {
+    const idx: number[] = []
+    for (let i = 0; i < tp.count; i++) if (tp.kind[i] === MoveKind.Base) idx.push(i)
+    return idx
+  }
+  const rAt = (tp: ReturnType<typeof generateToolpath>, i: number) => Math.hypot(tp.pos[i * 3], tp.pos[i * 3 + 1])
+
+  it('fitted: each base layer follows the profile at its own height, with no move longer than 1.5 × spacing', () => {
+    const p = defaultProject()
+    p.design.texture.type = 'none'
+    p.design.points = [
+      { z: 0, r: 40, w: 1 },
+      { z: 20, r: 60, w: 1 },
+      { z: 100, r: 70, w: 1 },
+    ]
+    p.print.baseMode = 'fitted'
+    const surface = makeSurface(p)
+    const tp = generateToolpath(p, surface)
+    const idx = baseMoves(tp)
+    const h = p.print.layerHeight
+    const edges: number[] = []
+    for (let L = 1; L <= p.print.baseLayers; L++) {
+      const layer = idx.filter((i) => Math.abs(tp.pos[i * 3 + 2] - L * h) < 1e-3)
+      const edge = Math.max(...layer.map((i) => rAt(tp, i)))
+      expect(edge).toBeCloseTo(surface.radius(0, L * h), 0)
+      edges.push(edge)
+    }
+    // The profile flares out, so the base steps out layer by layer instead of stacking straight up.
+    for (let i = 1; i < edges.length; i++) expect(edges[i]).toBeGreaterThan(edges[i - 1] + 0.5)
+    for (const i of idx) {
+      const d = Math.hypot(tp.pos[i * 3] - tp.pos[i * 3 - 3], tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2])
+      expect(d).toBeLessThanOrEqual(p.print.baseSpacing * 1.5 + 0.01)
+    }
+  })
+
+
+  it('oversized: extends the margin past the wall, ends on the outer ring and lifts before the wall', () => {
+    const p = cylinder(50, 80)
+    p.print.baseMode = 'oversized'
+    p.print.baseMargin = 20
+    const tp = generateToolpath(p)
+    const idx = baseMoves(tp)
+    const last = idx[idx.length - 1]
+    expect(rAt(tp, last)).toBeCloseTo(70, 0)
+    expect(tp.stats.baseDiameter).toBeCloseTo(140, 0)
+    expect(tp.stats.maxDiameter).toBeCloseTo(100, 0)
+    // Between the base and the wall the nozzle rises above the base before moving in.
+    const baseTop = p.print.baseLayers * p.print.layerHeight
+    expect(tp.kind[last + 1]).toBe(MoveKind.Travel)
+    expect(tp.pos[(last + 1) * 3 + 2]).toBeGreaterThan(baseTop + 4)
+  })
+
+  it('rings tween from a plain circle to the textured edge, with no gap wider than the spacing', async () => {
+    const { baseRings, tweenShape } = await import('./toolpath')
+    const smooth = (t: number) => 80 + 15 * Math.cos(3 * t)
+    const tex = (t: number) => 3 * Math.sin(12 * t)
+    const shape = tweenShape(smooth, tex)
+    const s = 4
+    const n = Math.ceil(98 / s)
+    // Inner rings carry no texture: a scaled copy of the smooth form (a circle for a round form).
+    const round = tweenShape(() => 80, tex)
+    const r1 = Array.from({ length: 360 }, (_, k) => round(1 / n, (k / 360) * Math.PI * 2))
+    expect(Math.max(...r1) - Math.min(...r1)).toBeLessThan(0.1)
+    for (const stagger of [false, true]) {
+      const pts = baseRings(shape, n, s, 1, stagger, () => 720)
+      const [lx, ly] = pts[pts.length - 1]
+      expect(Math.hypot(lx, ly)).toBeCloseTo(smooth(1) + tex(1), 3)
+      for (let i = 1; i < pts.length; i++) expect(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])).toBeLessThanOrEqual(s * 1.5)
+      for (const ray of [0.3, 1.7, 2.9, 4.4, 5.8]) {
+        const radii = pts
+          .filter(([x, y]) => x * Math.cos(ray) + y * Math.sin(ray) > 0 && Math.abs(-x * Math.sin(ray) + y * Math.cos(ray)) < 0.6)
+          .map(([x, y]) => Math.hypot(x, y))
+          .sort((a, b) => a - b)
+        expect(radii.length).toBeGreaterThan(15)
+        for (let i = 1; i < radii.length; i++) expect(radii[i] - radii[i - 1]).toBeLessThan(s * 1.1)
+        expect(radii[radii.length - 1]).toBeGreaterThan(smooth(ray) + tex(ray) - 0.5)
+      }
+    }
+  })
+
+  it('line layer: one perimeter on the edge, then lines inside it no more than s apart', async () => {
+    const { baseLines } = await import('./toolpath')
+    const outer = (t: number) => 70 + 10 * Math.cos(2 * t) + 2 * Math.sin(20 * t)
+    const s = 6
+    const pieces = baseLines(outer, s, [outer(0.5) * Math.cos(0.5), outer(0.5) * Math.sin(0.5)], true, 360)
+    const loop = pieces[0]
+    for (let k = 0; k < loop.length; k += 7) {
+      const [x, y] = loop[k]
+      expect(Math.hypot(x, y)).toBeCloseTo(outer(Math.atan2(y, x)), 3)
+    }
+    expect(Math.atan2(loop[0][1], loop[0][0])).toBeCloseTo(0.5, 5)
+    const fill = pieces.slice(1).flat()
+    expect(fill.length).toBeGreaterThan(20)
+    for (const [x, y] of fill) expect(Math.hypot(x, y)).toBeLessThan(outer(Math.atan2(y, x)) - s + 0.3)
+    // A convex-ish shape fills in one back-and-forth run.
+    expect(pieces.length).toBe(2)
+    // Every fill move is short: along a line, or a turn along the edge; the jump in from the perimeter is ≤ 1.5 s.
+    const first = pieces[1][0]
+    const end = loop[loop.length - 1]
+    expect(Math.hypot(first[0] - end[0], first[1] - end[1])).toBeLessThanOrEqual(s * 1.5)
+  })
+
+  it('alternate pattern: rings, lines, rings for 3 layers; base ends on its edge', () => {
+    const p = cylinder(60, 80)
+    p.print.basePattern = 'alternate'
+    p.print.baseMode = 'fitted'
+    const tp = generateToolpath(p)
+    const h = p.print.layerHeight
+    const perLayer = [1, 2, 3].map((L) => {
+      const idx: number[] = []
+      for (let i = 0; i < tp.count; i++) if (tp.kind[i] === MoveKind.Base && Math.abs(tp.pos[i * 3 + 2] - L * h) < 1e-3) idx.push(i)
+      return idx
+    })
+    // Ring layers start or end at the centre; the line layer never visits it.
+    const minR = (idx: number[]) => Math.min(...idx.map((i) => Math.hypot(tp.pos[i * 3], tp.pos[i * 3 + 1])))
+    const s = p.print.baseSpacing
+    expect(minR(perLayer[0])).toBeLessThan(s)
+    expect(minR(perLayer[1])).toBeGreaterThan(s)
+    expect(minR(perLayer[2])).toBeLessThan(s)
+    const last = perLayer[2][perLayer[2].length - 1]
+    expect(Math.hypot(tp.pos[last * 3], tp.pos[last * 3 + 1])).toBeCloseTo(60, 0)
+  })
+
+
 })

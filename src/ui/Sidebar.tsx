@@ -4,7 +4,7 @@ import { ACCEPT, pickFile, saveSession } from './files'
 import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, defaultPrint } from '../core/defaults'
 import { PRINTERS, getPrinter } from '../core/printers'
 import { buildProfile } from '../core/profile'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { TEXTURES } from '../core/textures'
 import { useStore } from '../state/store'
 import { Button, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
@@ -258,7 +258,8 @@ export function Sidebar() {
           hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
         <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
-        <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })} />
+        <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
+          hint={`${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(2)} E per mm of wall`} />
         <NumberField
           label="Shrinkage compensation"
           unit="%"
@@ -274,7 +275,35 @@ export function Sidebar() {
 
       <Section title="Base" icon={<CircleDot size={15} />}>
         <NumberField label="Solid base layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
-          hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Spiral infill, alternating in/out so the nozzle never travels.'} />
+          hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Rings tween from a centre circle out to the wall\'s shape and texture, joined by short bridges.'} />
+        <Row label="Pattern">
+          <Segmented
+            size="sm"
+            value={print.basePattern}
+            onChange={(basePattern) => updatePrint({ basePattern })}
+            options={[
+              { value: 'concentric', label: 'Rings', title: 'Every base layer is concentric rings' },
+              { value: 'alternate', label: 'Rings + lines', title: 'Alternate ring layers with back-and-forth line layers inside one perimeter' },
+            ]}
+          />
+        </Row>
+        <Row label="Base size">
+          <Segmented
+            size="sm"
+            value={print.baseMode}
+            onChange={(baseMode) => updatePrint({ baseMode })}
+            options={[
+              { value: 'oversized', label: 'Oversized', title: 'Print the base wider than the vase and trim it back' },
+              { value: 'fitted', label: 'Fitted', title: 'Base edge sits exactly under the wall' },
+            ]}
+          />
+        </Row>
+        {print.baseMode === 'oversized' ? (
+          <NumberField label="Extra past the wall" unit="mm" value={print.baseMargin} min={0} max={60} step={1} disabled={print.baseLayers === 0}
+            onChange={(v) => updatePrint({ baseMargin: v })} hint="Trim back to the wall line while the clay is leather-hard." />
+        ) : (
+          <p className="text-[11px] leading-snug text-muted">Each base layer follows the profile at its own height, so the base continues the shape of the vase.</p>
+        )}
         <NumberField label="Line spacing" unit="mm" value={print.baseSpacing} min={1} max={10} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })} />
         <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })} />
       </Section>
@@ -283,6 +312,7 @@ export function Sidebar() {
         <NumberField label="Extrusion calibration (k)" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
           onChange={(v) => updatePrint({ extrusionK: v })}
           hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
+        <CalibrateFromPrinter k={print.extrusionK} onApply={(k) => updatePrint({ extrusionK: k })} />
         <NumberField label="Travel feedrate" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Origin X" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />
@@ -299,6 +329,43 @@ export function Sidebar() {
         Everything runs locally in your browser — nothing is uploaded. Your work is saved automatically on this device.
       </p>
     </aside>
+  )
+}
+
+/** "I had to set the printer's flow to X%" → scale k so the next file is right at 100%. */
+function CalibrateFromPrinter({ k, onApply }: { k: number; onApply: (k: number) => void }) {
+  const [pct, setPct] = useState('100')
+  const v = Number(pct)
+  const valid = Number.isFinite(v) && v >= 10 && v <= 300 && v !== 100
+  return (
+    <div className="rounded-lg border border-line bg-panel-2/60 p-3">
+      <div className="mb-1.5 text-xs font-semibold">Calibrate from a print</div>
+      <p className="mb-2 text-[11px] leading-snug text-muted">Had to change the flow on the printer to get good walls? Enter the % you used.</p>
+      <div className="flex items-center gap-2">
+        <div className="flex items-center rounded-md border border-line bg-panel focus-within:border-accent">
+          <input
+            type="number"
+            aria-label="Printer flow percent"
+            value={pct}
+            min={10}
+            max={300}
+            onChange={(e) => setPct(e.target.value)}
+            className="w-16 bg-transparent px-2 py-1 text-right text-xs tabular-nums outline-none"
+          />
+          <span className="pr-2 text-[11px] text-muted">%</span>
+        </div>
+        <Button
+          disabled={!valid}
+          onClick={() => {
+            onApply(Math.round(k * (v / 100) * 1e5) / 1e5)
+            setPct('100')
+          }}
+        >
+          Apply
+        </Button>
+      </div>
+      {valid && <p className="mt-1.5 text-[11px] text-muted">k {k} → {(Math.round(k * (v / 100) * 1e5) / 1e5)}. Then set the printer back to 100%.</p>}
+    </div>
   )
 }
 

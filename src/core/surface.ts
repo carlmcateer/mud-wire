@@ -23,6 +23,8 @@ export interface Surface {
   silhouette(zd: number): number
   /** Wall centre-line radius (mm) at angle theta (rad) and print height z (mm). */
   radius(theta: number, z: number): number
+  /** The same without surface texture (smooth form), mm. */
+  plain(theta: number, z: number): number
 }
 
 interface MeshGrid {
@@ -86,6 +88,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
   const minWall = Math.max(print.nozzle / 2, 0.5)
   const tex = design.texture
   const finish = (r: number, theta: number, z: number) => Math.max((r + textureOffset(tex, theta, z / h)) * scale, minWall)
+  const smooth = (r: number) => Math.max(r * scale, minWall)
 
   if (design.source === 'mesh' && design.mesh) {
     const g = meshGrid(design.mesh)
@@ -106,6 +109,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
         return g.rowMax[j] * (1 - t) + g.rowMax[j + 1] * t
       },
       radius: (theta, z) => finish(meshLookup(g, theta, z / scale), theta, z),
+      plain: (theta, z) => smooth(meshLookup(g, theta, z / scale)),
     }
   }
 
@@ -123,6 +127,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       monotonic: lut.monotonic,
       silhouette: (zd) => radiusAt(lut, zd),
       radius: (theta, z) => finish(radiusAt(lut, z / scale) * sectionRadius(radii, theta), theta, z),
+      plain: (theta, z) => smooth(radiusAt(lut, z / scale) * sectionRadius(radii, theta)),
     }
   }
 
@@ -137,5 +142,6 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
     monotonic: lut.monotonic,
     silhouette: (zd) => radiusAt(lut, zd),
     radius: (theta, z) => finish(radiusAt(lut, z / scale), theta, z),
+    plain: (_theta, z) => smooth(radiusAt(lut, z / scale)),
   }
 }

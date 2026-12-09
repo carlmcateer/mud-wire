@@ -58,9 +58,13 @@ export function defaultPrint(): PrintSettings {
     feedrate: 700,
     travelFeedrate: 2500,
     flow: 1,
-    extrusionK: 0.05,
+    // Calibrated on the WASP 40100 (9 Dec 2026): 8 mm nozzle, 3.5 mm layers → ≈0.49 E/mm looked right.
+    extrusionK: 0.0175,
     pointsPerRev: 200,
     baseLayers: 3,
+    baseMode: 'oversized',
+    baseMargin: 20,
+    basePattern: 'concentric',
     baseSpacing: 4,
     baseFlow: 0.75,
     originX: 0,
@@ -95,6 +99,9 @@ export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
     extrusionK: num(p.extrusionK, 0.0001, 5, d.extrusionK),
     pointsPerRev: num(p.pointsPerRev, 12, 1440, d.pointsPerRev, true),
     baseLayers: num(p.baseLayers, 0, 20, d.baseLayers, true),
+    baseMode: p.baseMode === 'fitted' ? 'fitted' : p.baseMode === 'oversized' ? 'oversized' : d.baseMode,
+    baseMargin: num(p.baseMargin, 0, 100, d.baseMargin),
+    basePattern: p.basePattern === 'alternate' ? 'alternate' : 'concentric',
     baseSpacing: num(p.baseSpacing, 0.5, 30, d.baseSpacing),
     baseFlow: num(p.baseFlow, 0.1, 5, d.baseFlow),
     originX: num(p.originX, -1000, 1000, 0),
@@ -149,6 +156,9 @@ export function normalizeProject(raw: unknown): Project {
     design.mesh = null
   if (design.source === 'section' && !design.section) design.source = 'revolve'
   if (design.source === 'mesh' && !design.mesh) design.source = 'revolve'
-  const print = sanitizePrint({ ...d.print, ...((r.print && typeof r.print === 'object' ? r.print : {}) as Partial<PrintSettings>) })
+  const rp = (r.print && typeof r.print === 'object' ? r.print : {}) as Partial<PrintSettings>
+  const print = sanitizePrint({ ...d.print, ...rp })
+  // v0.2 default k (0.05) over-extruded ×2 on the real printer: move untouched values to the calibrated default.
+  if (rp.extrusionK === 0.05) print.extrusionK = d.print.extrusionK
   return { design, print }
 }

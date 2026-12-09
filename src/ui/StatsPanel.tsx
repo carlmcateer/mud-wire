@@ -7,6 +7,7 @@ export function StatsPanel({ tp, busy }: { tp: Toolpath; busy?: boolean }) {
   const items: [string, string][] = [
     ['Printed height', `${s.height.toFixed(0)} mm`],
     ['Max diameter', `${s.maxDiameter.toFixed(0)} mm`],
+    ...(s.baseDiameter > s.maxDiameter + 1 ? ([['Base diameter', `${s.baseDiameter.toFixed(0)} mm`]] as [string, string][]) : []),
     ['Revolutions', `${s.revolutions.toFixed(0)} + ${s.baseLayers} base`],
     ['Print time', formatDuration(s.time)],
     ['Path length', `${(s.printLength / 1000).toFixed(1)} m`],

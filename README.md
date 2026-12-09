@@ -4,7 +4,10 @@ Design vases for clay printing and generate G-code for the WASP 40100 LDM — en
 
 - **Profile** — edit a revolved NURBS curve (drag points, double-click to add, Delete to remove, weights).
 - **Textures** — Waves and Vertical waves (more coming soon).
-- **Slicing** — continuous spiral wall + spiral solid base, G-code in the lab's WASP 40100 dialect (M83 relative E, `G1 F X Y Z E`).
+- **Slicing** — continuous spiral wall, G-code in the lab's WASP 40100 dialect (M83 relative E, `G1 F X Y Z E`).
+- **Base** — concentric rings that tween from a centre circle out to the wall's shape and texture, joined by short bridges (no spiral tail gap).
+  *Oversized* (default) prints the base 20 mm past the wall to trim back while leather-hard; *Fitted* makes each base layer follow the profile.
+  *Rings + lines* alternates ring layers with back-and-forth line layers inside one perimeter.
 - **Views** — 2D profile, 3D vase, toolpath preview with playback. Light / dark / system theme.
 - **Sessions** — *Save* writes a `.mudpath` file with the design, every setting and any imported shape; *Open…* (or drag the file onto the window) picks up where you left off.
 - **Extruded section** — upload an SVG or DXF outline (top view). It is extruded vertically and the profile curve acts as the loft guide: at each height it sets the section's widest radius.
@@ -22,9 +25,9 @@ In Chrome/Edge you can click the *Install* icon in the address bar to get it as 
 
 ## Calibrating extrusion
 
-E per mm = `k × layer height × nozzle × flow`. The default k = 0.05 reproduces the reference print
-(`reference/mud_pathTest 3.gcode`, ≈0.69 E/mm at 4 mm nozzle / 3.5 mm layers). Adjust **k** under *Advanced*
-if walls come out thin or thick; use **Flow** for per-clay tweaks.
+E per mm = `k × layer height × nozzle × flow`. The default k = 0.0175 comes from a test print on the lab's WASP 40100
+(8 mm nozzle, 3.5 mm layers → ≈0.49 E/mm). If you have to change the flow % on the printer to get good walls, enter that %
+in **Advanced → Calibrate from a print** and set the printer back to 100%. Use **Flow** for per-clay tweaks.
 
 ## Development
 

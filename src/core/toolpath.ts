@@ -1,6 +1,7 @@
 import { getPrinter } from './printers'
 import { makeSurface, type Surface } from './surface'
 import { textureMaxOffset } from './textures'
+import { sectionRadius } from './outline'
 import type { Project, Warning } from './types'
 
 export const MoveKind = { Travel: 0, Base: 1, Wall: 2 } as const
@@ -9,6 +10,8 @@ export type MoveKind = (typeof MoveKind)[keyof typeof MoveKind]
 export interface ToolpathStats {
   height: number
   maxDiameter: number
+  /** Widest point of the base (0 when there is none), mm. */
+  baseDiameter: number
   revolutions: number
   baseLayers: number
   /** Printing path length, mm. */
@@ -59,28 +62,192 @@ class Builder {
   }
 }
 
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5)) // ≈137.5°, spreads ring seams between layer pairs
+const LIFT = 5 // mm, clearance for travels over wet clay
+
+type P2 = [number, number]
+/** A base ring shape: f ∈ (0, 1] from the centre to the outer edge, θ the angle; returns a radius, mm. */
+export type RingShape = (f: number, theta: number) => number
+
+const smoothstep = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
+
 /**
- * Spiral base layer, inward from the wall outline to the centre.
- * Returns points [x, y] relative to the axis.
+ * Tween from a centre circle to the outer edge (like Rhino's Tween2Curves): the form is scaled with f,
+ * and the surface texture fades in gradually, from none on the inner fifth of the rings to all of it on the edge.
  */
-function baseSpiralInward(surface: Surface, z: number, spacing: number, ptsPerRev: number, seg: number): [number, number][] {
-  let maxOutline = 0
-  for (let i = 0; i < 360; i++) maxOutline = Math.max(maxOutline, surface.radius((i / 360) * Math.PI * 2, z))
-  const pts: [number, number][] = []
-  const maxStep = (Math.PI * 2) / ptsPerRev
-  let theta = 0
-  let guard = 0
-  while (guard++ < 2_000_000) {
-    const t = (spacing * theta) / (Math.PI * 2)
-    const r = Math.max(0, surface.radius(theta, z) - t)
-    const x = r * Math.cos(theta)
-    const y = r * Math.sin(theta)
-    const prev = pts[pts.length - 1]
-    if (!prev || Math.hypot(x - prev[0], y - prev[1]) > 0.3) pts.push([x, y])
-    if (t >= maxOutline) break
-    theta += Math.min(maxStep, seg / Math.max(r, seg))
+export function tweenShape(smooth: (theta: number) => number, tex: (theta: number) => number): RingShape {
+  return (f, theta) => Math.max(0, f * smooth(theta) + smoothstep((f - 0.2) / 0.8) * tex(theta))
+}
+
+/**
+ * One base layer as concentric closed rings joined by short bridges, centre → out.
+ * Ring j of n is shape(j / n): the innermost ring is a small circle and ring n is exactly the outer edge.
+ * `stagger` uses half-step rings (0.5, 1.5, …, n − 0.5, then n) so beads nest in the grooves of the layer below.
+ */
+export function baseRings(shape: RingShape, n: number, s: number, seam: number, stagger: boolean, pointsFor: (r: number) => number): P2[] {
+  const steps: number[] = []
+  for (let j = 1; j <= n; j++) steps.push(stagger ? j - 0.5 : j)
+  if (stagger) steps.push(n)
+  // Each ring starts a little before the next one out, so the bridges fan out diagonally instead of lining up
+  // into one radial seam. The outer ring starts (and ends) exactly at `seam`.
+  const starts = new Array<number>(steps.length)
+  starts[steps.length - 1] = seam
+  for (let i = steps.length - 2; i >= 0; i--) starts[i] = starts[i + 1] - (0.6 * s) / Math.max(shape(steps[i] / n, starts[i + 1]), s)
+  const pts: P2[] = [[0, 0]]
+  steps.forEach((jj, i) => {
+    const f = jj / n
+    const count = pointsFor(shape(f, starts[i]))
+    for (let k = 0; k <= count; k++) {
+      const theta = starts[i] + (k / count) * Math.PI * 2
+      const r = shape(f, theta)
+      const p: P2 = [r * Math.cos(theta), r * Math.sin(theta)]
+      const prev = pts[pts.length - 1]
+      if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.2 || k === count) pts.push(p)
+    }
+  })
+  return pts
+}
+
+/** A closed loop on `outer`, starting and ending at angle `seam`. */
+function perimeter(outer: (theta: number) => number, seam: number, count: number): P2[] {
+  const pts: P2[] = []
+  for (let k = 0; k <= count; k++) {
+    const t = seam + (k / count) * Math.PI * 2
+    const r = outer(t)
+    pts.push([r * Math.cos(t), r * Math.sin(t)])
   }
   return pts
+}
+
+type Cross = { u: number; v: number; edge: number }
+type Seg = { a: Cross; b: Cross; line: number; done: boolean }
+
+/** Scan lines ≤ s apart at `angle`, clipped to the polygon `inner` (bed frame). */
+function scanLines(inner: P2[], s: number, angle: number) {
+  const FN = inner.length
+  const ca = Math.cos(angle)
+  const sa = Math.sin(angle)
+  const poly: P2[] = inner.map(([x, y]) => [x * ca + y * sa, -x * sa + y * ca])
+  let vmin = Infinity
+  let vmax = -Infinity
+  for (const [, v] of poly) {
+    vmin = Math.min(vmin, v)
+    vmax = Math.max(vmax, v)
+  }
+  const segs: Seg[] = []
+  const m = Math.max(1, Math.ceil((vmax - vmin) / s))
+  const step = (vmax - vmin) / m
+  for (let k = 0; k < m; k++) {
+    const v = vmin + step * (k + 0.5)
+    const xs: Cross[] = []
+    for (let i = 0; i < FN; i++) {
+      const [u0, v0] = poly[i]
+      const [u1, v1] = poly[(i + 1) % FN]
+      if (v0 <= v === v1 <= v) continue
+      const t = (v - v0) / (v1 - v0)
+      xs.push({ u: u0 + t * (u1 - u0), v, edge: i })
+    }
+    xs.sort((p, q) => p.u - q.u)
+    for (let i = 0; i + 1 < xs.length; i += 2) segs.push({ a: xs[i], b: xs[i + 1], line: k, done: false })
+  }
+  const toXY = ([u, v]: P2): P2 => [u * ca - v * sa, u * sa + v * ca]
+  return { poly, segs, m, toXY }
+}
+
+/**
+ * A line base layer: one perimeter loop on the outer edge, plus parallel lines (≤ s apart) inside it,
+ * joined back and forth along the edge. Returns pieces; between pieces the nozzle bridges or lifts.
+ * perimeterFirst: the loop starts at `from`'s angle and the lines follow; otherwise the lines start nearest `from`
+ * and the loop comes last. The line direction is chosen so the lines start right next to where the nozzle is.
+ */
+export function baseLines(
+  outer: (theta: number) => number,
+  s: number,
+  from: P2 | null,
+  perimeterFirst: boolean,
+  perimN: number,
+  /** Where the lines turn; defaults to one spacing inside `outer`. Pass a smooth one for textured edges. */
+  innerR: (theta: number) => number = (t) => outer(t) - s,
+): P2[][] {
+  const FN = 720
+  const inner: P2[] = []
+  for (let k = 0; k < FN; k++) {
+    const t = (k / FN) * Math.PI * 2
+    const r = Math.max(0, innerR(t))
+    inner.push([r * Math.cos(t), r * Math.sin(t)])
+  }
+  const seam0 = from ? Math.atan2(from[1], from[0]) : 0
+  const loop = perimeterFirst ? perimeter(outer, seam0, perimN) : null
+  const startAt: P2 | null = loop ? loop[loop.length - 1] : from
+
+  // Pick the line angle whose first or last line has an end closest to the start point.
+  let best: { scan: ReturnType<typeof scanLines>; seg: Seg; flip: boolean } | null = null
+  let bestD = Infinity
+  for (let i = 0; i < (startAt ? 36 : 1); i++) {
+    const scan = scanLines(inner, s, (i / 36) * Math.PI)
+    const [su, sv] = startAt ? [startAt[0] * Math.cos((i / 36) * Math.PI) + startAt[1] * Math.sin((i / 36) * Math.PI), -startAt[0] * Math.sin((i / 36) * Math.PI) + startAt[1] * Math.cos((i / 36) * Math.PI)] : [0, 0]
+    for (const sg of scan.segs) {
+      if (sg.line !== 0 && sg.line !== scan.m - 1) continue
+      for (const flip of [false, true]) {
+        const c = flip ? sg.b : sg.a
+        const d = Math.hypot(c.u - su, c.v - sv)
+        if (d < bestD) [bestD, best] = [d, { scan, seg: sg, flip }]
+      }
+    }
+  }
+  const pieces: P2[][] = loop ? [loop] : []
+  if (best) {
+    const { poly, segs, toXY } = best.scan
+    // Path along the inner boundary between two crossings (the shorter way round), excluding the end points.
+    const walk = (p: Cross, q: Cross): P2[] => {
+      const fwd = (q.edge - p.edge + FN) % FN
+      const back = FN - fwd
+      const out: P2[] = []
+      if (fwd <= back) for (let i = 1; i <= fwd; i++) out.push(poly[(p.edge + i) % FN])
+      else for (let i = 0; i < back; i++) out.push(poly[(p.edge - i + FN) % FN])
+      return out
+    }
+    const pathLen = (pts: P2[]) => {
+      let l = 0
+      for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+      return l
+    }
+    let piece: P2[] = []
+    let cur: Cross | null = null
+    let next: { seg: Seg; flip: boolean } | null = { seg: best.seg, flip: best.flip }
+    while (next) {
+      const { seg, flip } = next
+      seg.done = true
+      const [p, q] = flip ? [seg.b, seg.a] : [seg.a, seg.b]
+      if (cur) {
+        const turn = walk(cur, p)
+        if (pathLen([[cur.u, cur.v], ...turn, [p.u, p.v]]) <= 3 * s) piece.push(...turn)
+        else {
+          pieces.push(piece.map(toXY))
+          piece = []
+        }
+      }
+      piece.push([p.u, p.v], [q.u, q.v])
+      cur = q
+      // Next: the nearest unfinished line end.
+      next = null
+      let nd = Infinity
+      for (const sg of segs) {
+        if (sg.done) continue
+        const da = Math.hypot(sg.a.u - q.u, sg.a.v - q.v)
+        const db = Math.hypot(sg.b.u - q.u, sg.b.v - q.v)
+        if (da < nd) [nd, next] = [da, { seg: sg, flip: false }]
+        if (db < nd) [nd, next] = [db, { seg: sg, flip: true }]
+      }
+    }
+    if (piece.length) pieces.push(piece.map(toXY))
+  }
+  if (!perimeterFirst) {
+    const lastPiece = pieces[pieces.length - 1]
+    const last = lastPiece ? lastPiece[lastPiece.length - 1] : from
+    pieces.push(perimeter(outer, last ? Math.atan2(last[1], last[0]) : 0, perimN))
+  }
+  return pieces
 }
 
 export function generateToolpath(project: Project, surface: Surface = makeSurface(project)): Toolpath {
@@ -104,38 +271,131 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   const baseCount = Math.max(0, Math.min(Math.round(print.baseLayers), Math.floor(H / h) - 1))
   const baseTop = baseCount * h
 
-  // --- Base: spiral layers, alternating in/out so there is no travel. The last layer ends at the outer edge.
-  if (baseCount > 0) {
-    const R = surface.maxR + textureMaxOffset(design.texture)
-    const perLayer = (Math.PI * R * R) / Math.max(print.baseSpacing, 0.5) / 2
-    const baseSeg = Math.max(2, (2 * perLayer * baseCount) / MAX_BASE_POINTS)
-    const ePerMmBase = print.extrusionK * h * print.baseSpacing * print.flow * print.baseFlow
-    for (let i = 0; i < baseCount; i++) {
-      const z = h * (i + 1)
-      // Each spiral turn has up to baseN points; bound turns × baseN × layers.
-      const turns = R / Math.max(print.baseSpacing, 0.5)
-      const baseN = Math.max(24, Math.min(N, Math.floor(MAX_BASE_POINTS / Math.max(turns * baseCount, 1))))
-      let pts = baseSpiralInward(surface, z, Math.max(print.baseSpacing, 0.5), baseN, baseSeg)
-      const outward = (baseCount - 1 - i) % 2 === 0
-      if (outward) pts = pts.reverse()
-      pts.forEach(([x, y], j) => {
-        if (j === 0) {
-          b.push(ox + x, oy + y, z, 0, b.count === 0 ? print.travelFeedrate : print.feedrate, MoveKind.Travel)
-          return
-        }
-        const [px, py] = b.last()
-        const len = Math.hypot(ox + x - px, oy + y - py)
-        b.push(ox + x, oy + y, z, len * ePerMmBase, print.feedrate, MoveKind.Base)
-      })
-    }
-  }
-
-  // --- Wall: one flat revolution, a continuous spiral, then a tapered flat revolution to level the rim.
   const z0 = Math.min(baseTop + h, H)
   const at = (theta: number, z: number): [number, number, number] => {
     const r = surface.radius(theta, z)
     return [ox + r * Math.cos(theta), oy + r * Math.sin(theta), z]
   }
+
+  // --- Base: concentric rings tweening from a centre circle to the textured wall edge, optionally alternating
+  // with line layers. Layers chain with short bridges where they can, and lift over the clay where they can't.
+  const s = Math.max(print.baseSpacing, 0.5)
+  if (baseCount > 0) {
+    // Oversized footprint: the widest the form gets over the base and its first laps, so nothing overhangs the slab.
+    const FN = 720
+    const foot = new Array<number>(FN).fill(0)
+    const tex = new Array<number>(FN)
+    const zTop = Math.min(baseTop + 3 * h, H)
+    for (let z = h * 0.5; z <= zTop + 1e-9; z += h * 0.5)
+      for (let k = 0; k < FN; k++) foot[k] = Math.max(foot[k], surface.plain((k / FN) * Math.PI * 2, z))
+    // The texture the base's outer edge follows: the strongest one in the first two laps above the base.
+    // (Vertical waves flipping every layer are flat exactly at whole layers, so z0 alone can be blank.)
+    let bestAmp = -1
+    for (let q = 0; q < 8; q++) {
+      const zq = Math.min(z0 + (q / 4) * h, H)
+      let amp = 0
+      const row = new Array<number>(FN)
+      for (let k = 0; k < FN; k++) {
+        const t = (k / FN) * Math.PI * 2
+        row[k] = surface.radius(t, zq) - surface.plain(t, zq)
+        amp += row[k] * row[k]
+      }
+      if (amp > bestAmp + 1e-9) {
+        bestAmp = amp
+        for (let k = 0; k < FN; k++) tex[k] = row[k]
+      }
+    }
+    const fitted = print.baseMode !== 'oversized'
+    const margin = fitted ? 0 : print.baseMargin
+    // Ring geometry for one base layer. Oversized: the same footprint on every layer (one slab to trim back).
+    // Fitted: each layer follows the profile at its own height, so the base continues the vase's form.
+    const layerGeom = (z: number) => {
+      let smoothArr = foot
+      if (fitted) {
+        smoothArr = new Array<number>(FN)
+        for (let k = 0; k < FN; k++) smoothArr[k] = surface.plain((k / FN) * Math.PI * 2, z)
+      }
+      const shape = tweenShape(
+        (t) => sectionRadius(smoothArr, t) + margin,
+        (t) => sectionRadius(tex, t),
+      )
+      const outer = (t: number) => shape(1, t)
+      let maxOuter = 0
+      for (let k = 0; k < FN; k++) maxOuter = Math.max(maxOuter, outer((k / FN) * Math.PI * 2))
+      return { shape, outer, maxOuter, n: Math.max(1, Math.ceil(maxOuter / s)) }
+    }
+    const geoms = Array.from({ length: baseCount }, (_, i) => layerGeom(h * (i + 1)))
+    const n = Math.max(...geoms.map((g) => g.n))
+    // Points per ring: ~2 mm segments, capped (independently of the wall's resolution) and by the overall budget.
+    const texN = bestAmp > 0 ? Math.max(N, Math.ceil(Math.max(1, Math.round(design.texture.count)) * 6)) : 0
+    let cap = Math.max(720, texN)
+    if (n * cap * baseCount > MAX_BASE_POINTS) cap = Math.max(24, Math.floor(MAX_BASE_POINTS / (n * baseCount)))
+    const pointsFor = (r: number) => Math.min(cap, Math.max(12, Math.ceil((2 * Math.PI * r) / 2), texN))
+    const ePerMmBase = print.extrusionK * h * s * print.flow * print.baseFlow
+    const alternate = print.basePattern === 'alternate'
+
+    const emit = (pieces: P2[][], z: number) => {
+      pieces.forEach((pc, pi) => {
+        pc.forEach(([x, y], j) => {
+          if (j === 0) {
+            if (b.count === 0) {
+              b.push(ox + x, oy + y, z, 0, print.travelFeedrate, MoveKind.Travel)
+              return
+            }
+            const [px, py, pz] = b.last()
+            const d = Math.hypot(ox + x - px, oy + y - py)
+            if (d <= 1.5 * s) {
+              // Close enough: bridge within a layer, or a plain step up to the next layer.
+              if (pi > 0) b.push(ox + x, oy + y, z, d * ePerMmBase, print.feedrate, MoveKind.Base)
+              else b.push(ox + x, oy + y, z, 0, print.feedrate, MoveKind.Travel)
+            } else {
+              const lz = Math.max(pz, z) + LIFT
+              b.push(px, py, lz, 0, print.travelFeedrate, MoveKind.Travel)
+              b.push(ox + x, oy + y, lz, 0, print.travelFeedrate, MoveKind.Travel)
+              b.push(ox + x, oy + y, z, 0, print.feedrate, MoveKind.Travel)
+            }
+            return
+          }
+          const [px, py] = b.last()
+          const len = Math.hypot(ox + x - px, oy + y - py)
+          b.push(ox + x, oy + y, z, len * ePerMmBase, print.feedrate, MoveKind.Base)
+        })
+      })
+    }
+    const cur = (): P2 | null => (b.count ? [b.last()[0] - ox, b.last()[1] - oy] : null)
+
+    let seam = 0
+    let ringLayers = 0
+    for (let i = 0; i < baseCount; i++) {
+      const z = h * (i + 1)
+      const { shape, outer, maxOuter, n } = geoms[i]
+      const isLast = i === baseCount - 1
+      const lines = alternate && i % 2 === 1
+      if (lines) {
+        const c = cur()
+        // Start where the previous layer ended; the last base layer ends on its perimeter, ready for the wall.
+        const perimeterFirst = !isLast && (!c || Math.hypot(c[0], c[1]) > maxOuter - 1.5 * s)
+        // The lines turn on the smooth form one spacing in; only the perimeter carries the texture.
+        emit(baseLines(outer, s, c, perimeterFirst, pointsFor(maxOuter), (t) => shape(1, t) - sectionRadius(tex, t) - s), z)
+        continue
+      }
+      let outward: boolean
+      if (!alternate) outward = (baseCount - 1 - i) % 2 === 0
+      else if (isLast) outward = true
+      else {
+        const c = cur()
+        outward = !c || Math.hypot(c[0], c[1]) < maxOuter / 2
+      }
+      const c = cur()
+      if (!outward && c && alternate) seam = Math.atan2(c[1], c[0])
+      else if (outward && i > 0) seam += GOLDEN_ANGLE
+      let pts = baseRings(shape, n, s, seam, ringLayers++ % 2 === 1, pointsFor)
+      if (!outward) pts = pts.reverse()
+      emit([pts], z)
+    }
+  }
+
+  // --- Wall: one flat revolution, a continuous spiral, then a tapered flat revolution to level the rim.
   const wallPoint = (theta: number, z: number, factor: number) => {
     const [x, y] = at(theta, z)
     if (b.count === 0) {
@@ -147,19 +407,28 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     b.push(x, y, z, len * ePerMm * factor, print.feedrate, MoveKind.Wall)
   }
   const dTheta = (Math.PI * 2) / N
+  let wallStart = 0
   if (b.count > 0) {
+    const [lx, ly] = b.last()
+    wallStart = Math.atan2(ly - oy, lx - ox)
+    const [x, y] = at(wallStart, z0)
+    if (Math.hypot(x - lx, y - ly) > 1.5 * s) {
+      // Lift clear of the wet base, move to the wall line, then lower.
+      b.push(lx, ly, baseTop + LIFT, 0, print.travelFeedrate, MoveKind.Travel)
+      b.push(x, y, baseTop + LIFT, 0, print.travelFeedrate, MoveKind.Travel)
+    }
     // Step up from the base onto the first wall revolution.
-    const [x, y] = at(0, z0)
     b.push(x, y, z0, 0, print.feedrate, MoveKind.Travel)
-  } else wallPoint(0, z0, 0)
-  for (let i = 1; i <= N; i++) wallPoint(i * dTheta, z0, 1)
+  } else wallPoint(wallStart, z0, 0)
+  const wallFrom = b.count - 1
+  for (let i = 1; i <= N; i++) wallPoint(wallStart + i * dTheta, z0, 1)
   const spiralSteps = Math.max(0, Math.ceil(((H - z0) / h) * N))
   for (let i = 1; i <= spiralSteps; i++) {
     const z = Math.min(z0 + (h * i) / N, H)
-    wallPoint((N + i) * dTheta, z, 1)
+    wallPoint(wallStart + (N + i) * dTheta, z, 1)
   }
   if (spiralSteps > 0) {
-    for (let i = 1; i <= N; i++) wallPoint((N + spiralSteps + i) * dTheta, H, 1 - i / N)
+    for (let i = 1; i <= N; i++) wallPoint(wallStart + (N + spiralSteps + i) * dTheta, H, 1 - i / N)
   }
 
   // --- Pack + stats
@@ -172,11 +441,14 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   let t = 0
   let printLength = 0
   let totalE = 0
-  let maxR = 0
+  let maxR = 0 // widest point of everything printed (for the bed check)
+  let wallR = 0 // widest point of the vase itself (for the stats)
   for (let i = 0; i < count; i++) {
     const x = pos[i * 3] - ox
     const y = pos[i * 3 + 1] - oy
-    maxR = Math.max(maxR, Math.hypot(x, y))
+    const rr = Math.hypot(x, y)
+    maxR = Math.max(maxR, rr)
+    if (i >= wallFrom) wallR = Math.max(wallR, rr)
     if (i > 0) {
       const len = Math.hypot(pos[i * 3] - pos[i * 3 - 3], pos[i * 3 + 1] - pos[i * 3 - 2], pos[i * 3 + 2] - pos[i * 3 - 1])
       t += (len / Math.max(feed[i], 1)) * 60
@@ -209,7 +481,8 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     warnings,
     stats: {
       height: H,
-      maxDiameter: maxR * 2,
+      maxDiameter: wallR * 2,
+      baseDiameter: baseCount > 0 ? maxR * 2 : 0,
       revolutions: (H - z0) / h + 1,
       baseLayers: baseCount,
       printLength,

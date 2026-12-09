@@ -65,6 +65,8 @@ export interface Design {
 }
 
 export type ToolpathMode = 'spiral' | 'layers'
+export type BaseMode = 'fitted' | 'oversized'
+export type BasePattern = 'concentric' | 'alternate'
 
 export interface PrintSettings {
   mode: ToolpathMode
@@ -80,13 +82,19 @@ export interface PrintSettings {
   flow: number
   /**
    * Extrusion calibration: E units per mm³ of bead (E per mm = k · layerHeight · nozzle · flow).
-   * 0.05 reproduces the reference print (≈0.69 E/mm at 4 mm nozzle, 3.5 mm layer).
+   * 0.0175 comes from the first test print (9 Dec 2026): 8 mm nozzle, 3.5 mm layers printed well at ≈0.49 E/mm.
    */
   extrusionK: number
   /** Points per revolution of the wall spiral. */
   pointsPerRev: number
   /** Number of solid base layers (0 = open bottom). */
   baseLayers: number
+  /** fitted: base edge under the wall line; oversized: extends `baseMargin` mm past it, to trim back after printing. */
+  baseMode: BaseMode
+  /** Oversized base: how far the base extends past the wall, mm. */
+  baseMargin: number
+  /** concentric: rings only; alternate: rings, then line layers (one perimeter + back-and-forth lines), in turn. */
+  basePattern: BasePattern
   /** Distance between base spiral lines, mm. */
   baseSpacing: number
   /** Extra flow multiplier for the base. */
