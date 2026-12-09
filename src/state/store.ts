@@ -1,0 +1,165 @@
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { defaultProject, normalizeProject, sanitizePrint, sanitizeTexture } from '../core/defaults'
+import type { ControlPoint, Design, FormSource, MeshData, PrintSettings, Project, SectionData, TextureSettings } from '../core/types'
+import type { RawMesh } from '../import/mesh'
+
+export type View = 'profile' | '3d' | 'toolpath'
+export type ThemeMode = 'system' | 'light' | 'dark'
+
+export interface Notice {
+  kind: 'info' | 'error'
+  text: string
+}
+
+interface State {
+  project: Project
+  /** A mesh waiting for the import options dialog (not persisted). */
+  pendingMesh: RawMesh | null
+  notice: Notice | null
+  busy: string | null
+  view: View
+  theme: ThemeMode
+  selected: number | null
+  setView: (v: View) => void
+  setTheme: (t: ThemeMode) => void
+  setSelected: (i: number | null) => void
+  updateDesign: (p: Partial<Design>) => void
+  updatePrint: (p: Partial<PrintSettings>) => void
+  updateTexture: (p: Partial<TextureSettings>) => void
+  setPoints: (pts: ControlPoint[]) => void
+  movePoint: (i: number, p: Partial<ControlPoint>) => void
+  addPoint: (p: { z: number; r: number }) => void
+  deletePoint: (i: number) => void
+  setSource: (s: FormSource) => void
+  setSection: (s: SectionData | null) => void
+  setMesh: (m: MeshData | null) => void
+  setPendingMesh: (m: RawMesh | null) => void
+  notify: (n: Notice | null) => void
+  setBusy: (b: string | null) => void
+  loadProject: (p: unknown) => void
+  resetProject: () => void
+}
+
+// Autosave at most every 600 ms (imported meshes make the saved state ~1 MB), and always on page hide.
+let pending: [string, string] | null = null
+let timer: ReturnType<typeof setTimeout> | undefined
+function flush() {
+  clearTimeout(timer)
+  if (!pending) return
+  const [k, v] = pending
+  pending = null
+  try {
+    localStorage.setItem(k, v)
+  } catch {
+    console.warn('Mud Path: could not autosave (storage full). Use Save session to keep your work.')
+  }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flush)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush())
+}
+const debouncedStorage = {
+  getItem: (k: string) => localStorage.getItem(k),
+  setItem: (k: string, v: string) => {
+    pending = [k, v]
+    clearTimeout(timer)
+    timer = setTimeout(flush, 600)
+  },
+  removeItem: (k: string) => localStorage.removeItem(k),
+}
+
+const clampPoint = (i: number, p: ControlPoint): ControlPoint => ({
+  z: i === 0 ? 0 : Math.max(0, Math.round(p.z * 10) / 10),
+  r: Math.max(0.5, Math.round(p.r * 10) / 10),
+  w: Math.min(Math.max(p.w, 0.05), 20),
+})
+
+export const useStore = create<State>()(
+  persist(
+    (set) => ({
+      project: defaultProject(),
+      view: 'profile',
+      theme: 'system',
+      selected: null,
+      pendingMesh: null,
+      notice: null,
+      busy: null,
+      setView: (view) => set({ view }),
+      setTheme: (theme) => set({ theme }),
+      setSelected: (selected) => set({ selected }),
+      updateDesign: (p) =>
+        set((s) => {
+          const design = { ...s.project.design, ...p }
+          if (p.shrinkage !== undefined) design.shrinkage = Math.min(Math.max(Number(p.shrinkage) || 0, 0), 40)
+          return { project: { ...s.project, design } }
+        }),
+      updatePrint: (p) => set((s) => ({ project: { ...s.project, print: sanitizePrint({ ...s.project.print, ...p }) } })),
+      updateTexture: (p) =>
+        set((s) => ({
+          project: { ...s.project, design: { ...s.project.design, texture: sanitizeTexture({ ...s.project.design.texture, ...p }) } },
+        })),
+      setPoints: (pts) =>
+        set((s) => ({
+          selected: null,
+          project: { ...s.project, design: { ...s.project.design, points: pts.map((p, i) => clampPoint(i, p)) } },
+        })),
+      movePoint: (i, p) =>
+        set((s) => {
+          const points = s.project.design.points.slice()
+          points[i] = clampPoint(i, { ...points[i], ...p })
+          return { project: { ...s.project, design: { ...s.project.design, points } } }
+        }),
+      addPoint: ({ z, r }) =>
+        set((s) => {
+          const points = s.project.design.points.slice()
+          let idx = points.findIndex((q) => q.z > z)
+          if (idx === -1) idx = points.length
+          if (idx === 0) idx = 1
+          points.splice(idx, 0, clampPoint(idx, { z, r, w: 1 }))
+          return { selected: idx, project: { ...s.project, design: { ...s.project.design, points } } }
+        }),
+      deletePoint: (i) =>
+        set((s) => {
+          const points = s.project.design.points
+          if (points.length <= 2) return {}
+          const next = points.filter((_, j) => j !== i)
+          next[0] = { ...next[0], z: 0 }
+          return { selected: null, project: { ...s.project, design: { ...s.project.design, points: next } } }
+        }),
+      setSource: (source) =>
+        set((s) => {
+          const d = s.project.design
+          if ((source === 'section' && !d.section) || (source === 'mesh' && !d.mesh)) return {}
+          return { project: { ...s.project, design: { ...d, source } } }
+        }),
+      setSection: (section) =>
+        set((s) => {
+          const d = s.project.design
+          const source: FormSource = section ? 'section' : d.source === 'section' ? 'revolve' : d.source
+          return { project: { ...s.project, design: { ...d, section, source } } }
+        }),
+      setMesh: (mesh) =>
+        set((s) => {
+          const d = s.project.design
+          const source: FormSource = mesh ? 'mesh' : d.source === 'mesh' ? (d.section ? 'section' : 'revolve') : d.source
+          return { selected: null, project: { ...s.project, design: { ...d, mesh, source } } }
+        }),
+      setPendingMesh: (pendingMesh) => set({ pendingMesh }),
+      notify: (notice) => set({ notice }),
+      setBusy: (busy) => set({ busy }),
+      loadProject: (p) => set({ project: normalizeProject(p), selected: null }),
+      resetProject: () => set({ project: defaultProject(), selected: null }),
+    }),
+    {
+      name: 'mud-path-v1',
+      // Large imported meshes can exceed the browser's storage quota; never let that break the app.
+      storage: createJSONStorage(() => debouncedStorage),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>
+        return { ...current, ...p, project: normalizeProject(p.project) }
+      },
+    },
+  ),
+)

@@ -1,0 +1,369 @@
+import { Layers, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ACCEPT, pickFile, saveSession } from './files'
+import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, defaultPrint } from '../core/defaults'
+import { PRINTERS, getPrinter } from '../core/printers'
+import { buildProfile } from '../core/profile'
+import { useMemo } from 'react'
+import { TEXTURES } from '../core/textures'
+import { useStore } from '../state/store'
+import { Button, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
+
+const NOZZLES = [2, 3, 4, 5, 6, 8]
+
+export function Sidebar() {
+  const project = useStore((s) => s.project)
+  const selected = useStore((s) => s.selected)
+  const { updateDesign, updatePrint, updateTexture, setPoints, movePoint, deletePoint, addPoint, setSelected } = useStore.getState()
+  const { design, print } = project
+  const printer = getPrinter(design.printerId)
+  const pts = design.points
+  const height = Math.max(...pts.map((p) => p.z))
+  const maxR = useMemo(() => buildProfile(pts, 300).maxR, [pts])
+  const sel = selected !== null && selected < pts.length ? pts[selected] : null
+  const tex = design.texture
+
+  const meshMode = design.source === 'mesh'
+  const scalePoints = (fz: number, fr: number) =>
+    setPoints(pts.map((p) => ({ ...p, z: p.z * fz, r: p.r * fr })))
+
+  return (
+    <aside className="scroll-thin h-full w-[300px] shrink-0 overflow-y-auto border-r border-line bg-panel">
+      <Section title="Session & form" icon={<Shapes size={15} />}>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button onClick={saveSession} title="Save session (.mudpath)">
+            <Save size={14} /> Save
+          </Button>
+          <Button onClick={() => pickFile(ACCEPT.session)} title="Open a .mudpath session">
+            <FolderOpen size={14} /> Open…
+          </Button>
+        </div>
+        <div className="space-y-1.5">
+          <div className="text-xs text-muted">Form from</div>
+          <SourceCard
+            active={design.source === 'revolve'}
+            icon={<RotateCw size={15} />}
+            title="Revolved profile"
+            detail="Edit the curve in the Profile view"
+            onSelect={() => useStore.getState().setSource('revolve')}
+          />
+          <SourceCard
+            active={design.source === 'section'}
+            icon={<Shapes size={15} />}
+            title="Extruded section"
+            detail={design.section ? design.section.name : 'Upload an SVG or DXF outline'}
+            hasFile={!!design.section}
+            onSelect={() => (design.section ? useStore.getState().setSource('section') : pickFile(ACCEPT.section))}
+            onUpload={() => pickFile(ACCEPT.section)}
+            onRemove={() => useStore.getState().setSection(null)}
+          />
+          <SourceCard
+            active={design.source === 'mesh'}
+            icon={<Box size={15} />}
+            title="Imported mesh"
+            detail={design.mesh ? `${design.mesh.name} · ${design.mesh.height.toFixed(0)} mm tall` : 'Upload an STL or STEP surface'}
+            hasFile={!!design.mesh}
+            onSelect={() => (design.mesh ? useStore.getState().setSource('mesh') : pickFile(ACCEPT.mesh))}
+            onUpload={() => pickFile(ACCEPT.mesh)}
+            onRemove={() => useStore.getState().setMesh(null)}
+          />
+          <p className="pt-1 text-[11px] leading-snug text-muted">Tip: you can also drag files onto the window.</p>
+        </div>
+      </Section>
+
+      <Section title="Printer" icon={<Printer size={15} />}>
+        <select
+          value={design.printerId}
+          onChange={(e) => updateDesign({ printerId: e.target.value })}
+          className="w-full rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-[13px] outline-none focus:border-accent"
+        >
+          {PRINTERS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <p className="text-[11px] text-muted">
+          Build volume Ø{printer.diameter} × {printer.height} mm
+        </p>
+      </Section>
+
+      <Section
+        title={design.source === 'section' ? 'Shape · guide curve' : 'Shape'}
+        icon={<Spline size={15} />}
+        disabled={meshMode}
+        note={meshMode ? 'Using an imported mesh — remove it (or pick another form above) to edit the shape.' : undefined}
+      >
+        {design.source === 'section' && (
+          <p className="rounded-lg bg-accent-soft p-2.5 text-[11px] leading-snug text-fg">
+            The profile curve is the loft guide: at each height its radius sets the widest point of your section.
+          </p>
+        )}
+        <div>
+          <div className="mb-1.5 text-xs text-muted">Start from a preset</div>
+          <div className="flex flex-wrap gap-1.5">
+            {PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPoints(p.points)}
+                className="rounded-md border border-line px-2 py-1 text-xs hover:border-accent hover:text-accent"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <NumberField
+          label="Height"
+          unit="mm"
+          value={Math.round(height)}
+          min={20}
+          max={printer.height}
+          step={1}
+          onChange={(v) => height > 0 && v > 0 && scalePoints(v / height, 1)}
+        />
+        <NumberField
+          label="Max diameter"
+          unit="mm"
+          value={Math.round(maxR * 2)}
+          min={20}
+          max={printer.diameter}
+          step={1}
+          onChange={(v) => maxR > 0 && v > 0 && scalePoints(1, v / 2 / maxR)}
+        />
+
+        <div className="rounded-lg border border-line bg-panel-2/60 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold">
+              {sel ? `Control point ${selected! + 1} of ${pts.length}` : `${pts.length} control points`}
+            </span>
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                title="Add point"
+                className="!px-1.5 !py-1"
+                onClick={() => {
+                  // Insert halfway along the longest span.
+                  let best = 0
+                  let bestLen = -1
+                  for (let i = 0; i < pts.length - 1; i++) {
+                    const l = Math.hypot(pts[i + 1].z - pts[i].z, pts[i + 1].r - pts[i].r)
+                    if (l > bestLen) (bestLen = l), (best = i)
+                  }
+                  addPoint({ z: (pts[best].z + pts[best + 1].z) / 2, r: (pts[best].r + pts[best + 1].r) / 2 })
+                }}
+              >
+                <Plus size={14} />
+              </Button>
+              <Button
+                variant="ghost"
+                title="Delete selected point"
+                className="!px-1.5 !py-1"
+                disabled={!sel || pts.length <= 2}
+                onClick={() => selected !== null && deletePoint(selected)}
+              >
+                <Trash2 size={14} />
+              </Button>
+            </div>
+          </div>
+          {sel ? (
+            <div className="space-y-3">
+              <NumberField label="Height (Z)" unit="mm" value={sel.z} min={0} max={printer.height} step={0.5} slider={false} disabled={selected === 0}
+                onChange={(v) => movePoint(selected!, { z: v })} />
+              <NumberField label="Radius" unit="mm" value={sel.r} min={1} max={printer.diameter / 2} step={0.5} slider={false}
+                onChange={(v) => movePoint(selected!, { r: v })} />
+              <NumberField label="Weight" value={sel.w} min={0.1} max={5} step={0.1}
+                hint="Higher weight pulls the curve towards this point."
+                onChange={(v) => movePoint(selected!, { w: v })} />
+              <button type="button" className="text-[11px] text-muted underline hover:text-fg" onClick={() => setSelected(null)}>
+                Deselect
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px] leading-snug text-muted">
+              Select a point in the Profile view to edit it. Drag to move, double-click the canvas to add, Delete to remove.
+            </p>
+          )}
+        </div>
+
+        <Row label="Polygon sides / corner radius"><ComingSoon /></Row>
+        <Row label="Twist"><ComingSoon /></Row>
+      </Section>
+
+      <Section title="Surface texture" icon={<Waves size={15} />}>
+        <div className="grid grid-cols-2 gap-1.5">
+          {TEXTURES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              disabled={t.comingSoon}
+              onClick={() => updateTexture({ type: t.id })}
+              className={`flex items-center justify-between gap-1 rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                tex.type === t.id
+                  ? 'border-accent bg-accent-soft font-semibold text-accent'
+                  : 'border-line hover:border-muted disabled:cursor-not-allowed disabled:text-muted disabled:hover:border-line'
+              }`}
+            >
+              {t.label}
+              {t.comingSoon && <ComingSoon />}
+            </button>
+          ))}
+        </div>
+        {tex.type !== 'none' && (
+          <>
+            <p className="text-[11px] leading-snug text-muted">{TEXTURES.find((t) => t.id === tex.type)?.description}</p>
+            <NumberField label="Amplitude" unit="mm" value={tex.amplitude} min={0} max={20} step={0.1} onChange={(v) => updateTexture({ amplitude: v })} />
+            <NumberField label="Waves around" value={tex.count} min={1} max={80} step={1} onChange={(v) => updateTexture({ count: Math.round(v) })} />
+            {tex.type === 'verticalWaves' && (
+              <>
+                <NumberField label="Flip every N layers" value={tex.everyNLayers} min={1} max={30} step={1} onChange={(v) => updateTexture({ everyNLayers: Math.max(1, Math.round(v)) })} />
+                <NumberField label="Start offset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
+              </>
+            )}
+          </>
+        )}
+      </Section>
+
+      <Section title="Slicing" icon={<Layers size={15} />}>
+        <Row label="Toolpath">
+          <Segmented
+            size="sm"
+            value={print.mode}
+            onChange={(mode) => updatePrint({ mode })}
+            options={[
+              { value: 'spiral', label: 'Spiral' },
+              { value: 'layers', label: <>Layers <ComingSoon /></>, disabled: true, title: 'Flat layers — coming soon' },
+            ]}
+          />
+        </Row>
+        <div>
+          <div className="mb-1 text-xs text-muted">Nozzle diameter</div>
+          <div className="flex gap-1">
+            {NOZZLES.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => updatePrint({ nozzle: n, baseSpacing: n })}
+                className={`flex-1 rounded-md border py-1 text-xs tabular-nums ${
+                  print.nozzle === n ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line hover:border-muted'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <NumberField label="Layer height" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
+          hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
+        <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
+          hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
+        <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })} />
+        <NumberField
+          label="Shrinkage compensation"
+          unit="%"
+          value={design.shrinkage}
+          min={0}
+          max={20}
+          step={0.5}
+          hint="Height and diameter are the fired size; the print is scaled up to allow for shrinkage."
+          onChange={(v) => updateDesign({ shrinkage: v })}
+        />
+        <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })} />
+      </Section>
+
+      <Section title="Base" icon={<CircleDot size={15} />}>
+        <NumberField label="Solid base layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
+          hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Spiral infill, alternating in/out so the nozzle never travels.'} />
+        <NumberField label="Line spacing" unit="mm" value={print.baseSpacing} min={1} max={10} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })} />
+        <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })} />
+      </Section>
+
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
+        <NumberField label="Extrusion calibration (k)" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
+          onChange={(v) => updatePrint({ extrusionK: v })}
+          hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
+        <NumberField label="Travel feedrate" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Origin X" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />
+          <NumberField label="Origin Y" unit="mm" value={print.originY} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originY: v })} />
+        </div>
+        <GcodeBox label="Start G-code" value={print.startGcode} onChange={(startGcode) => updatePrint({ startGcode })} onReset={() => updatePrint({ startGcode: DEFAULT_START_GCODE })} />
+        <GcodeBox label="End G-code" value={print.endGcode} onChange={(endGcode) => updatePrint({ endGcode })} onReset={() => updatePrint({ endGcode: DEFAULT_END_GCODE })} />
+        <Button className="w-full" onClick={() => updatePrint(defaultPrint())}>
+          <Ruler size={14} /> Reset slicing settings
+        </Button>
+      </Section>
+
+      <p className="px-4 py-4 text-[11px] leading-snug text-muted">
+        Everything runs locally in your browser — nothing is uploaded. Your work is saved automatically on this device.
+      </p>
+    </aside>
+  )
+}
+
+function SourceCard({
+  active,
+  icon,
+  title,
+  detail,
+  hasFile,
+  onSelect,
+  onUpload,
+  onRemove,
+}: {
+  active: boolean
+  icon: ReactNode
+  title: string
+  detail: string
+  hasFile?: boolean
+  onSelect: () => void
+  onUpload?: () => void
+  onRemove?: () => void
+}) {
+  return (
+    <div
+      className={`group flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition ${
+        active ? 'border-accent bg-accent-soft' : 'border-line hover:border-muted'
+      }`}
+    >
+      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <span className={active ? 'text-accent' : 'text-muted'}>{icon}</span>
+        <span className="min-w-0">
+          <span className={`block text-xs font-semibold ${active ? 'text-accent' : ''}`}>{title}</span>
+          <span className="block truncate text-[11px] text-muted">{detail}</span>
+        </span>
+      </button>
+      {onUpload && (
+        <button type="button" title={hasFile ? 'Replace file' : 'Upload file'} onClick={onUpload} className="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-fg">
+          <Upload size={14} />
+        </button>
+      )}
+      {hasFile && onRemove && (
+        <button type="button" title="Remove file" onClick={onRemove} className="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-danger">
+          <X size={14} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function GcodeBox({ label, value, onChange, onReset }: { label: string; value: string; onChange: (v: string) => void; onReset: () => void }) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-xs text-muted">{label}</span>
+        <button type="button" onClick={onReset} className="text-[11px] text-muted underline hover:text-fg">
+          Reset
+        </button>
+      </div>
+      <textarea
+        value={value}
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        rows={6}
+        className="scroll-thin w-full resize-y rounded-lg border border-line bg-panel-2 p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-accent"
+      />
+    </div>
+  )
+}

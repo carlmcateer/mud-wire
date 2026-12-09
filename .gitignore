@@ -1,0 +1,8 @@
+node_modules
+dist
+dev-dist
+.DS_Store
+*.local
+
+# Personal reference files (Grasshopper/Rhino definitions, test prints) — keep out of the public repo
+reference/

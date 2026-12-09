@@ -1,0 +1,154 @@
+import type { ControlPoint, Design, PrintSettings, Project, TextureSettings, TextureType } from './types'
+
+// Start / end code copied from the lab's known-good WASP 40100 file (reference/mud_pathTest 3.gcode).
+export const DEFAULT_START_GCODE = `; Start G-code for WASP 40100 Clay Printer with CFS
+G21                  ; Set units to millimeters
+G90                  ; Use absolute positioning for X, Y, and Z
+M83                  ; Set extruder to relative mode
+G92 X0 Y0 Z0 E0      ; Reset all axes positions to zero
+
+; Homing axes
+G28 X Y Z            ; Home all axes (only if your setup requires it)
+G1 Z50 F5000; Raise Z to avoid scraping the print bed
+
+; Prime extruder (initial small extrusion to get material flowing)
+G1 E3 F600           ; Prime
+
+; Prepare to start print
+G1 E-2 F600          ; Retract slightly to relieve pressure
+G1 Z1.5 F2500        ; Lower Z to start printing layer height`
+
+export const DEFAULT_END_GCODE = `;End GCode
+G91  ;relative positioning
+G1 E-1 F300   ;retract the filament a bit
+G1 Z+1 F9000 ;move Z up a bit and retract filament even more
+M107  ;fan off
+G28 X0 Y0  ;move X/Y to min endstops, so the head is out of the way
+;M84                         ;steppers off
+G90                         ;absolute positioning`
+
+const p = (z: number, r: number, w = 1): ControlPoint => ({ z, r, w })
+
+export const PRESETS: { id: string; label: string; points: ControlPoint[] }[] = [
+  { id: 'vase', label: 'Vase', points: [p(0, 55), p(50, 80), p(120, 78), p(170, 45), p(210, 42), p(240, 58)] },
+  { id: 'cylinder', label: 'Cylinder', points: [p(0, 60), p(100, 60), p(200, 60)] },
+  { id: 'bowl', label: 'Bowl', points: [p(0, 45), p(20, 75), p(60, 100), p(100, 110)] },
+  { id: 'bottle', label: 'Bottle', points: [p(0, 60), p(140, 66), p(190, 30), p(250, 22), p(280, 26)] },
+  { id: 'tulip', label: 'Tulip', points: [p(0, 40), p(60, 70), p(140, 85), p(220, 60), p(260, 72)] },
+]
+
+export function defaultDesign(): Design {
+  return {
+    name: 'Untitled vase',
+    printerId: 'wasp40100',
+    source: 'revolve',
+    section: null,
+    mesh: null,
+    points: PRESETS[0].points.map((q) => ({ ...q })),
+    shrinkage: 0,
+    texture: { type: 'none', amplitude: 3, count: 12, everyNLayers: 4, startOffset: 0 },
+  }
+}
+
+export function defaultPrint(): PrintSettings {
+  return {
+    mode: 'spiral',
+    nozzle: 4,
+    layerHeight: 3.5,
+    feedrate: 700,
+    travelFeedrate: 2500,
+    flow: 1,
+    extrusionK: 0.05,
+    pointsPerRev: 200,
+    baseLayers: 3,
+    baseSpacing: 4,
+    baseFlow: 0.75,
+    originX: 0,
+    originY: 0,
+    startGcode: DEFAULT_START_GCODE,
+    endGcode: DEFAULT_END_GCODE,
+  }
+}
+
+export function defaultProject(): Project {
+  return { design: defaultDesign(), print: defaultPrint() }
+}
+
+const num = (v: unknown, lo: number, hi: number, fallback: number, int = false) => {
+  let n = typeof v === 'number' ? v : Number(v)
+  if (!Number.isFinite(n)) n = fallback
+  if (int) n = Math.round(n)
+  return Math.min(Math.max(n, lo), hi)
+}
+const str = (v: unknown, fallback: string, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : fallback)
+
+/** Safe ranges for every setting, so typed values or edited files can't produce absurd toolpaths. */
+export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
+  const d = defaultPrint()
+  return {
+    mode: p.mode === 'layers' ? 'spiral' : 'spiral', // flat layers: coming soon
+    nozzle: num(p.nozzle, 0.5, 20, d.nozzle),
+    layerHeight: num(p.layerHeight, 0.2, 20, d.layerHeight),
+    feedrate: num(p.feedrate, 30, 20000, d.feedrate),
+    travelFeedrate: num(p.travelFeedrate, 60, 30000, d.travelFeedrate),
+    flow: num(p.flow, 0.1, 5, d.flow),
+    extrusionK: num(p.extrusionK, 0.0001, 5, d.extrusionK),
+    pointsPerRev: num(p.pointsPerRev, 12, 1440, d.pointsPerRev, true),
+    baseLayers: num(p.baseLayers, 0, 20, d.baseLayers, true),
+    baseSpacing: num(p.baseSpacing, 0.5, 30, d.baseSpacing),
+    baseFlow: num(p.baseFlow, 0.1, 5, d.baseFlow),
+    originX: num(p.originX, -1000, 1000, 0),
+    originY: num(p.originY, -1000, 1000, 0),
+    startGcode: str(p.startGcode, d.startGcode),
+    endGcode: str(p.endGcode, d.endGcode),
+  }
+}
+
+export function sanitizeTexture(t: Partial<TextureSettings>): TextureSettings {
+  const d = defaultDesign().texture
+  const types: TextureType[] = ['none', 'waves', 'verticalWaves']
+  return {
+    type: types.includes(t.type as TextureType) ? (t.type as TextureType) : 'none',
+    amplitude: num(t.amplitude, 0, 50, d.amplitude),
+    count: num(t.count, 1, 200, d.count, true),
+    everyNLayers: num(t.everyNLayers, 1, 200, d.everyNLayers, true),
+    startOffset: num(t.startOffset, -1000, 1000, 0),
+  }
+}
+
+/** Fill any missing fields (older saved files) from defaults and clamp everything to safe ranges. */
+export function normalizeProject(raw: unknown): Project {
+  const d = defaultProject()
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Project>
+  const rd = (r.design && typeof r.design === 'object' ? r.design : {}) as Partial<Design>
+  const design: Design = { ...d.design, ...rd }
+  design.name = str(rd.name, d.design.name, 200)
+  design.printerId = str(rd.printerId, d.design.printerId, 50)
+  design.shrinkage = num(rd.shrinkage, 0, 40, 0)
+  design.texture = sanitizeTexture({ ...d.design.texture, ...(rd.texture ?? {}) })
+  const pts = Array.isArray(rd.points) ? rd.points.filter((q) => q && typeof q === 'object') : []
+  design.points = (pts.length >= 2 ? pts : d.design.points)
+    .slice(0, 100)
+    .map((q, i) => ({ z: i === 0 ? 0 : num(q.z, 0, 5000, 0), r: num(q.r, 0.5, 5000, 1), w: num(q.w, 0.05, 20, 1) }))
+  if (!['revolve', 'section', 'mesh'].includes(design.source)) design.source = 'revolve'
+  const sec = design.section
+  if (sec && (!Array.isArray(sec.radii) || sec.radii.length < 8 || sec.radii.length > 4096 || !sec.radii.every((v) => Number.isFinite(v) && v >= 0)))
+    design.section = null
+  const m = design.mesh
+  if (
+    m &&
+    (typeof m.radii !== 'string' ||
+      !(m.height > 0 && m.height < 10000) ||
+      !Number.isInteger(m.thetaSteps) ||
+      !Number.isInteger(m.zSteps) ||
+      m.thetaSteps < 8 ||
+      m.zSteps < 1 ||
+      // base64 length must match (zSteps + 1) × thetaSteps float32 values
+      Math.floor((m.radii.length * 3) / 4 / 4) < (m.zSteps + 1) * m.thetaSteps)
+  )
+    design.mesh = null
+  if (design.source === 'section' && !design.section) design.source = 'revolve'
+  if (design.source === 'mesh' && !design.mesh) design.source = 'revolve'
+  const print = sanitizePrint({ ...d.print, ...((r.print && typeof r.print === 'object' ? r.print : {}) as Partial<PrintSettings>) })
+  return { design, print }
+}

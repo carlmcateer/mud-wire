@@ -1,0 +1,141 @@
+import { buildProfile, radiusAt, type ProfileLUT } from './profile'
+import { sectionRadius } from './outline'
+import { textureOffset } from './textures'
+import { decodeGrid } from '../import/mesh'
+import type { MeshData, Project } from './types'
+
+/** The vase wall as printed: radius as a function of angle and print height. */
+export interface Surface {
+  source: Project['design']['source']
+  lut: ProfileLUT
+  /** Shrinkage scale factor applied to design dimensions. */
+  scale: number
+  /** Printed height, mm. */
+  height: number
+  /** Largest / smallest untextured wall radius, printed mm. */
+  maxR: number
+  minR: number
+  /** Steepest overhang from vertical, degrees. */
+  maxOverhang: number
+  /** False if the form cannot be printed as a single spiral (profile folds back). */
+  monotonic: boolean
+  /** Untextured outer silhouette (max radius over angle) at design height zd, design mm. */
+  silhouette(zd: number): number
+  /** Wall centre-line radius (mm) at angle theta (rad) and print height z (mm). */
+  radius(theta: number, z: number): number
+}
+
+interface MeshGrid {
+  data: MeshData
+  grid: Float32Array
+  rowMax: Float32Array
+  maxR: number
+  minR: number
+  maxOverhang: number
+}
+
+let meshCache: MeshGrid | null = null
+function meshGrid(m: MeshData): MeshGrid {
+  if (meshCache && meshCache.data.radii === m.radii) return meshCache
+  const grid = decodeGrid(m.radii)
+  const T = m.thetaSteps
+  const rows = m.zSteps + 1
+  const rowMax = new Float32Array(rows)
+  let maxR = 0
+  let minR = Infinity
+  let maxOverhang = 0
+  const dz = m.height / m.zSteps
+  for (let j = 0; j < rows; j++) {
+    for (let k = 0; k < T; k++) {
+      const r = grid[j * T + k]
+      rowMax[j] = Math.max(rowMax[j], r)
+      maxR = Math.max(maxR, r)
+      minR = Math.min(minR, r)
+      // Overhang measured over ~3 mm of height to ignore facet noise.
+      const step = Math.max(1, Math.round(3 / dz))
+      if (j >= step) {
+        const dr = Math.abs(r - grid[(j - step) * T + k])
+        maxOverhang = Math.max(maxOverhang, (Math.atan2(dr, dz * step) * 180) / Math.PI)
+      }
+    }
+  }
+  meshCache = { data: m, grid, rowMax, maxR, minR, maxOverhang }
+  return meshCache
+}
+
+function meshLookup(g: MeshGrid, theta: number, zd: number): number {
+  const { thetaSteps: T, zSteps, height } = g.data
+  let f = ((theta / (Math.PI * 2)) % 1) * T
+  if (f < 0) f += T
+  const k = Math.floor(f)
+  const tk = f - k
+  const fz = Math.min(Math.max(zd / height, 0), 1) * zSteps
+  const j = Math.min(Math.floor(fz), zSteps - 1)
+  const tj = fz - j
+  const G = g.grid
+  const a = G[j * T + (k % T)] * (1 - tk) + G[j * T + ((k + 1) % T)] * tk
+  const b = G[(j + 1) * T + (k % T)] * (1 - tk) + G[(j + 1) * T + ((k + 1) % T)] * tk
+  return a * (1 - tj) + b * tj
+}
+
+export function makeSurface(project: Project, lut = buildProfile(project.design.points)): Surface {
+  const { design, print } = project
+  const s = Math.min(Math.max(design.shrinkage, 0), 50) / 100
+  const scale = 1 / (1 - s)
+  const h = Math.max(print.layerHeight, 0.05)
+  const minWall = Math.max(print.nozzle / 2, 0.5)
+  const tex = design.texture
+  const finish = (r: number, theta: number, z: number) => Math.max((r + textureOffset(tex, theta, z / h)) * scale, minWall)
+
+  if (design.source === 'mesh' && design.mesh) {
+    const g = meshGrid(design.mesh)
+    const height = design.mesh.height
+    return {
+      source: 'mesh',
+      lut,
+      scale,
+      height: height * scale,
+      maxR: g.maxR * scale,
+      minR: g.minR * scale,
+      maxOverhang: g.maxOverhang,
+      monotonic: true,
+      silhouette: (zd) => {
+        const fz = Math.min(Math.max(zd / height, 0), 1) * design.mesh!.zSteps
+        const j = Math.min(Math.floor(fz), design.mesh!.zSteps - 1)
+        const t = fz - j
+        return g.rowMax[j] * (1 - t) + g.rowMax[j + 1] * t
+      },
+      radius: (theta, z) => finish(meshLookup(g, theta, z / scale), theta, z),
+    }
+  }
+
+  if (design.source === 'section' && design.section) {
+    const radii = design.section.radii
+    const minSec = Math.min(...radii)
+    return {
+      source: 'section',
+      lut,
+      scale,
+      height: lut.height * scale,
+      maxR: lut.maxR * scale,
+      minR: lut.minR * minSec * scale,
+      maxOverhang: lut.maxOverhang,
+      monotonic: lut.monotonic,
+      silhouette: (zd) => radiusAt(lut, zd),
+      radius: (theta, z) => finish(radiusAt(lut, z / scale) * sectionRadius(radii, theta), theta, z),
+    }
+  }
+
+  return {
+    source: 'revolve',
+    lut,
+    scale,
+    height: lut.height * scale,
+    maxR: lut.maxR * scale,
+    minR: lut.minR * scale,
+    maxOverhang: lut.maxOverhang,
+    monotonic: lut.monotonic,
+    silhouette: (zd) => radiusAt(lut, zd),
+    radius: (theta, z) => finish(radiusAt(lut, z / scale), theta, z),
+  }
+}

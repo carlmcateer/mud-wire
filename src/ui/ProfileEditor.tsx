@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { buildProfile } from '../core/profile'
+import type { Surface } from '../core/surface'
+import { getPrinter } from '../core/printers'
+import { textureMaxOffset } from '../core/textures'
+import { useStore } from '../state/store'
+
+function niceStep(range: number, target = 8) {
+  const raw = range / target
+  const pow = 10 ** Math.floor(Math.log10(raw))
+  const n = raw / pow
+  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * pow
+}
+
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export function ProfileEditor({ surface }: { surface: Surface }) {
+  const design = useStore((s) => s.project.design)
+  const selected = useStore((s) => s.selected)
+  const { movePoint, setSelected, addPoint, deletePoint } = useStore.getState()
+  const meshMode = design.source === 'mesh' && !!design.mesh
+  const pts = meshMode ? [] : design.points
+  const printer = getPrinter(design.printerId)
+  const profileLut = useMemo(() => buildProfile(design.points), [design.points])
+  // In mesh mode the drawn curve is the imported model's silhouette (read-only).
+  const lut = useMemo(() => {
+    if (!meshMode) return profileLut
+    const Hm = design.mesh!.height
+    const curve: [number, number][] = []
+    let maxR = 0
+    for (let i = 0; i <= 400; i++) {
+      const z = (Hm * i) / 400
+      const r = surface.silhouette(z)
+      maxR = Math.max(maxR, r)
+      curve.push([r, z])
+    }
+    return { ...profileLut, curve, height: Hm, maxR }
+  }, [meshMode, profileLut, design.mesh, surface])
+  const amp = textureMaxOffset(design.texture)
+
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [size, setSize] = useState({ w: 800, h: 600 })
+  const [drag, setDrag] = useState<number | null>(null)
+  const frozen = useRef<Box | null>(null)
+
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Delete key removes the selected point.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected !== null && !meshMode) {
+        e.preventDefault()
+        deletePoint(selected)
+      }
+      if (e.key === 'Escape') setSelected(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected, deletePoint, setSelected, meshMode])
+
+  const H = Math.max(lut.height, ...pts.map((p) => p.z), 10)
+  const R = Math.max(lut.maxR, ...pts.map((p) => p.r), 10) + amp
+  const liveBox: Box = useMemo(() => {
+    const pad = Math.max(H, R * 2) * 0.1
+    const w = (R + pad) * 2
+    const h = H + pad * 2
+    // Fit the container aspect so stroke and handle sizes stay consistent.
+    const aspect = size.w / Math.max(size.h, 1)
+    const bw = Math.max(w, h * aspect)
+    const bh = Math.max(h, w / aspect)
+    return { x: -bw / 2, y: -H - pad - (bh - h) / 2, w: bw, h: bh }
+  }, [H, R, size.w, size.h])
+  const box = drag !== null && frozen.current ? frozen.current : liveBox
+  const upp = box.w / Math.max(size.w, 1) // svg units per pixel
+
+  const toLocal = (e: { clientX: number; clientY: number }) => {
+    const svg = svgRef.current!
+    const pt = svg.createSVGPoint()
+    pt.x = e.clientX
+    pt.y = e.clientY
+    const p = pt.matrixTransform(svg.getScreenCTM()!.inverse())
+    return { r: Math.abs(p.x), z: -p.y }
+  }
+
+  const step = niceStep(Math.max(box.w, box.h) / 1.2)
+  const grid: ReactElement[] = []
+  for (let v = Math.ceil(box.x / step) * step; v <= box.x + box.w; v += step)
+    grid.push(<line key={`x${v}`} x1={v} x2={v} y1={box.y} y2={box.y + box.h} className="stroke-line" vectorEffect="non-scaling-stroke" />)
+  for (let v = Math.ceil(box.y / step) * step; v <= box.y + box.h; v += step)
+    grid.push(<line key={`y${v}`} x1={box.x} x2={box.x + box.w} y1={v} y2={v} className="stroke-line" vectorEffect="non-scaling-stroke" />)
+  const labels: ReactElement[] = []
+  const fs = 11 * upp
+  for (let z = 0; z <= box.y * -1; z += step)
+    labels.push(<text key={`lz${z}`} x={box.x + 6 * upp} y={-z - 3 * upp} fontSize={fs} className="fill-muted">{z}</text>)
+  for (let r = step; r <= box.x + box.w; r += step)
+    labels.push(<text key={`lr${r}`} x={r + 3 * upp} y={14 * upp} fontSize={fs} className="fill-muted">{r}</text>)
+
+  const curvePath = (sign: number, offset = 0) =>
+    lut.curve.map(([r, z], i) => `${i ? 'L' : 'M'}${sign * Math.max(r + offset, 0)},${-z}`).join(' ')
+
+  // Textured envelope band (right side).
+  const band = useMemo(() => {
+    if (amp <= 0) return ''
+    const out = lut.curve.map(([r, z]) => `${r + amp},${-z}`)
+    const inn = [...lut.curve].reverse().map(([r, z]) => `${Math.max(r - amp, 0)},${-z}`)
+    return `M${out.join(' L')} L${inn.join(' L')} Z`
+  }, [lut, amp])
+
+  const pr = printer.diameter / 2
+  const silhouette = useMemo(() => {
+    const right = lut.curve.map(([r, z]) => `${r},${-z}`)
+    const left = [...lut.curve].reverse().map(([r, z]) => `${-r},${-z}`)
+    return `M${right.join(' L')} L${left.join(' L')} Z`
+  }, [lut])
+
+  return (
+    <div className="relative h-full w-full">
+      <svg
+        ref={svgRef}
+        className="h-full w-full touch-none select-none"
+        viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
+        preserveAspectRatio="xMidYMid meet"
+        onDoubleClick={(e) => {
+          const p = toLocal(e)
+          if (p.z > 0 && !meshMode) addPoint(p)
+        }}
+        onPointerDown={(e) => {
+          if (e.target === svgRef.current) setSelected(null)
+        }}
+        onPointerMove={(e) => {
+          if (drag === null) return
+          const p = toLocal(e)
+          movePoint(drag, { r: p.r, z: p.z })
+        }}
+        onPointerUp={() => {
+          setDrag(null)
+          frozen.current = null
+        }}
+      >
+        <g pointerEvents="none">
+          {grid}
+          {labels}
+          {/* axis + bed */}
+          <line x1={0} x2={0} y1={box.y} y2={box.y + box.h} className="stroke-muted" strokeDasharray="6 4" strokeWidth={1} vectorEffect="non-scaling-stroke" opacity={0.6} />
+          <line x1={box.x} x2={box.x + box.w} y1={0} y2={0} className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          {/* printer limits */}
+          {pr < box.x + box.w && (
+            <>
+              <line x1={pr} x2={pr} y1={0} y2={box.y} className="stroke-danger" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" opacity={0.6} />
+              <line x1={-pr} x2={-pr} y1={0} y2={box.y} className="stroke-danger" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" opacity={0.6} />
+            </>
+          )}
+          {printer.height < -box.y && (
+            <line x1={-pr} x2={pr} y1={-printer.height} y2={-printer.height} className="stroke-danger" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" opacity={0.6} />
+          )}
+          {/* vase silhouette */}
+          <path d={silhouette} className="fill-accent-soft" stroke="none" />
+          {band && <path d={band} className="fill-accent" opacity={0.15} />}
+          <path d={curvePath(-1)} fill="none" className="stroke-muted" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.7} />
+          <path d={curvePath(1)} fill="none" className="stroke-accent" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+          {/* control polygon */}
+          <polyline points={pts.map((p) => `${p.r},${-p.z}`).join(' ')} fill="none" className="stroke-muted" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        </g>
+        {pts.map((p, i) => {
+          const isSel = selected === i
+          return (
+            <g key={i}>
+              <circle
+                cx={p.r}
+                cy={-p.z}
+                r={14 * upp}
+                fill="transparent"
+                className="cursor-grab active:cursor-grabbing"
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  ;(e.target as Element).setPointerCapture?.(e.pointerId)
+                  frozen.current = liveBox
+                  setDrag(i)
+                  setSelected(i)
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              />
+              <circle
+                cx={p.r}
+                cy={-p.z}
+                r={(isSel ? 7 : 5.5) * upp}
+                pointerEvents="none"
+                className={isSel ? 'fill-accent stroke-panel' : 'fill-panel stroke-accent'}
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+              {isSel && (
+                <text x={p.r + 12 * upp} y={-p.z - 10 * upp} fontSize={fs} className="fill-fg font-medium" pointerEvents="none">
+                  R {p.r.toFixed(1)} · Z {p.z.toFixed(1)}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+      {design.source === 'section' && design.section && <SectionInset radii={design.section.radii} name={design.section.name} />}
+      {meshMode && (
+        <div className="pointer-events-none absolute left-4 top-4 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] backdrop-blur">
+          <span className="mr-2 rounded-full bg-accent-soft px-1.5 py-px font-semibold uppercase tracking-wide text-accent">Imported</span>
+          <span className="text-muted">{design.mesh!.name} — silhouette (read-only)</span>
+        </div>
+      )}
+      <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] text-muted shadow-sm backdrop-blur">
+        {meshMode
+          ? 'Imported mesh — remove it in “Session & form” to edit the profile'
+          : design.source === 'section'
+            ? 'Guide curve: sets the section’s widest radius at each height · Drag · Double-click to add'
+            : 'Drag points · Double-click to add · Delete to remove · Sizes are fired size (mm)'}
+      </div>
+    </div>
+  )
+}
+
+function SectionInset({ radii, name }: { radii: number[]; name: string }) {
+  const d = radii
+    .map((r, i) => {
+      const a = (i / radii.length) * Math.PI * 2
+      return `${i ? 'L' : 'M'}${(r * Math.cos(a)).toFixed(4)},${(-r * Math.sin(a)).toFixed(4)}`
+    })
+    .join(' ')
+  return (
+    <div className="pointer-events-none absolute bottom-14 left-4 w-40 rounded-xl border border-line bg-panel/90 p-2.5 shadow-sm backdrop-blur">
+      <div className="mb-1 flex items-center justify-between text-[11px]">
+        <span className="font-semibold">Section (top view)</span>
+      </div>
+      <svg viewBox="-1.15 -1.15 2.3 2.3" className="aspect-square w-full">
+        <line x1={-1.1} x2={1.1} y1={0} y2={0} className="stroke-line" strokeWidth={0.01} />
+        <line y1={-1.1} y2={1.1} x1={0} x2={0} className="stroke-line" strokeWidth={0.01} />
+        <circle r={1} fill="none" className="stroke-muted" strokeWidth={0.008} strokeDasharray="0.04 0.04" />
+        <path d={d + ' Z'} className="fill-accent-soft stroke-accent" strokeWidth={0.03} />
+      </svg>
+      <div className="mt-1 truncate text-[10px] text-muted">{name}</div>
+    </div>
+  )
+}
