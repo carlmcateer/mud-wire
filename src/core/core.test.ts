@@ -165,3 +165,20 @@ describe('safety limits', () => {
     expect(p.design.source).toBe('revolve')
   })
 })
+
+describe('printer-safe output', () => {
+  it('uses only characters and line shapes the reference file uses', async () => {
+    const { generateGcode, gcodeFileName } = await import('./gcode')
+    const p = cylinder()
+    p.design.name = 'Pot (test) №2 100% ~ | ü'
+    p.design.shrinkage = 13
+    const g = generateGcode(p, generateToolpath(p))
+    expect(/^[\x20-\x7e\n]*$/.test(g)).toBe(true)
+    const body = g.replace(p.print.startGcode, '').replace(p.print.endGcode, '')
+    expect(body).not.toMatch(/[%|~()]/)
+    // Every motion line carries X, Y and Z (no split travel moves).
+    for (const line of body.split('\n').filter((l) => l.startsWith('G1')))
+      expect(line).toMatch(/^G1 F\d+ X-?[\d.]+ Y-?[\d.]+ Z[\d.]+( E[\d.]+)?$/)
+    expect(gcodeFileName('Pot (test) №2', new Date(2026, 11, 9, 13, 5, 7))).toBe('Pot_test_No2_20261209_130507.gcode')
+  })
+})

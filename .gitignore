@@ -6,3 +6,4 @@ dev-dist
 
 # Personal reference files (Grasshopper/Rhino definitions, test prints) — keep out of the public repo
 reference/
+printer-tests/
