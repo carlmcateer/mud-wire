@@ -269,10 +269,13 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   const texFeatures = textureFeaturesAround(design.texture, Math.PI * 2 * Math.max(surface.maxR / surface.scale, 1))
   const b = new Builder()
 
-  const baseCount = Math.max(0, Math.min(Math.round(print.baseLayers), Math.floor(H / h) - 1))
-  const baseTop = baseCount * h
+  // The first layer sits at `f` (pressed thinner onto the bed); every later layer stacks `h` on top of it.
+  const f = Math.min(Math.max(print.firstLayerHeight ?? h, 0.1), H)
+  const baseCount = Math.max(0, Math.min(Math.round(print.baseLayers), Math.floor((H - f) / h)))
+  const layerZ = (i: number) => f + i * h
+  const baseTop = baseCount > 0 ? layerZ(baseCount - 1) : 0
 
-  const z0 = Math.min(baseTop + h, H)
+  const z0 = Math.min(baseCount > 0 ? baseTop + h : f, H)
   const at = (theta: number, z: number): [number, number, number] => {
     const r = surface.radius(theta, z)
     return [ox + r * Math.cos(theta), oy + r * Math.sin(theta), z]
@@ -325,14 +328,16 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
       for (let k = 0; k < FN; k++) maxOuter = Math.max(maxOuter, outer((k / FN) * Math.PI * 2))
       return { shape, outer, maxOuter, n: Math.max(1, Math.ceil(maxOuter / s)) }
     }
-    const geoms = Array.from({ length: baseCount }, (_, i) => layerGeom(h * (i + 1)))
+    const geoms = Array.from({ length: baseCount }, (_, i) => layerGeom(layerZ(i)))
     const n = Math.max(...geoms.map((g) => g.n))
     // Points per ring: ~2 mm segments, capped (independently of the wall's resolution) and by the overall budget.
     const texN = bestAmp > 0 ? Math.max(N, Math.ceil(texFeatures * 6)) : 0
     let cap = Math.max(720, texN)
     if (n * cap * baseCount > MAX_BASE_POINTS) cap = Math.max(24, Math.floor(MAX_BASE_POINTS / (n * baseCount)))
     const pointsFor = (r: number) => Math.min(cap, Math.max(12, Math.ceil((2 * Math.PI * r) / 2), texN))
-    const ePerMmBase = print.extrusionK * h * s * print.flow * print.baseFlow
+    const ePerMmLayer = print.extrusionK * h * s * print.flow * print.baseFlow
+    // Set per layer: the first layer is only `f` thick, so it gets f/h of the clay.
+    let ePerMmBase = ePerMmLayer
     const alternate = print.basePattern === 'alternate'
 
     const emit = (pieces: P2[][], z: number) => {
@@ -368,7 +373,8 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     let seam = 0
     let ringLayers = 0
     for (let i = 0; i < baseCount; i++) {
-      const z = h * (i + 1)
+      const z = layerZ(i)
+      ePerMmBase = i === 0 ? (ePerMmLayer * f) / h : ePerMmLayer
       const { shape, outer, maxOuter, n } = geoms[i]
       const isLast = i === baseCount - 1
       const lines = alternate && i % 2 === 1
@@ -422,7 +428,9 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     b.push(x, y, z0, 0, print.feedrate, MoveKind.Travel)
   } else wallPoint(wallStart, z0, 0)
   const wallFrom = b.count - 1
-  for (let i = 1; i <= N; i++) wallPoint(wallStart + i * dTheta, z0, 1)
+  // With no base the flat lap is the first layer, only `f` thick.
+  const flatFactor = baseCount > 0 ? 1 : f / h
+  for (let i = 1; i <= N; i++) wallPoint(wallStart + i * dTheta, z0, flatFactor)
   const spiralSteps = Math.max(0, Math.ceil(((H - z0) / h) * N))
   for (let i = 1; i <= spiralSteps; i++) {
     const z = Math.min(z0 + (h * i) / N, H)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { APP_VERSION, gcodeFileName } from '../core/gcode'
+import { APP_VERSION, gcodeFileName, downloadBlob } from '../core/gcode'
 import { makeSurface, type Surface } from '../core/surface'
 import type { Toolpath } from '../core/toolpath'
 import type { Project } from '../core/types'
@@ -114,7 +114,8 @@ function renderProfile(surface: Surface): string {
 /** jsPDF's built-in fonts are Latin-1: swap the few characters our text uses that are outside it. */
 const latin1 = (t: string) => t.replace(/[—–]/g, '-').replace(/…/g, '...').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x00-\xff]/g, '')
 
-export async function saveReport(project: Project, tp: Toolpath, now = new Date()): Promise<void> {
+/** The PDF report as a file: its blob and printer-safe name. */
+export async function makeReport(project: Project, tp: Toolpath, now = new Date()): Promise<{ blob: Blob; name: string }> {
   const { jsPDF } = await import('jspdf')
   const surface = makeSurface(project)
 
@@ -217,5 +218,10 @@ export async function saveReport(project: Project, tp: Toolpath, now = new Date(
     }
   }
 
-  doc.save(gcodeFileName(name, now).replace(/\.gcode$/, '_report.pdf'))
+  return { blob: doc.output('blob'), name: gcodeFileName(name, now).replace(/\.gcode$/, '_report.pdf') }
+}
+
+export async function saveReport(project: Project, tp: Toolpath, now = new Date()): Promise<void> {
+  const { blob, name } = await makeReport(project, tp, now)
+  downloadBlob(blob, name)
 }

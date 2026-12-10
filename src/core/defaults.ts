@@ -74,21 +74,29 @@ export function defaultDesign(): Design {
  * scale its layer height (3.5 / 8 of the nozzle) and use the nozzle as the base line width. Edit here as the lab
  * tests more nozzles.
  */
-export const NOZZLE_PRESETS: { nozzle: number; tested: boolean; layerHeight: number; feedrate: number; flow: number; baseSpacing: number }[] = [
+export const NOZZLE_PRESETS: { nozzle: number; tested: boolean; layerHeight: number; firstLayerHeight: number; feedrate: number; flow: number; baseSpacing: number; baseFlow: number }[] = [
   2, 3, 4, 5, 6, 8,
 ].map((n) => ({
   nozzle: n,
   tested: n === 8,
   layerHeight: Math.round(n * (3.5 / 8) * 10) / 10,
+  firstLayerHeight: firstLayerFor(n),
   feedrate: 700,
   flow: 1,
   baseSpacing: n,
+  baseFlow: 1,
 }))
+
+/** Default first layer: 40 % of the nozzle, to 0.1 mm. */
+export function firstLayerFor(nozzle: number): number {
+  return Math.round(nozzle * 4) / 10
+}
 
 export function nozzlePreset(n: number): Partial<PrintSettings> {
   const p = NOZZLE_PRESETS.find((q) => q.nozzle === n)
-  if (!p) return { nozzle: n, baseSpacing: n }
-  return { nozzle: p.nozzle, layerHeight: p.layerHeight, feedrate: p.feedrate, flow: p.flow, baseSpacing: p.baseSpacing }
+  if (!p) return { nozzle: n, baseSpacing: n, firstLayerHeight: firstLayerFor(n) }
+  const { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow } = p
+  return { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow }
 }
 
 export function defaultPrint(): PrintSettings {
@@ -96,6 +104,7 @@ export function defaultPrint(): PrintSettings {
     mode: 'spiral',
     nozzle: 8,
     layerHeight: 3.5,
+    firstLayerHeight: firstLayerFor(8),
     feedrate: 700,
     travelFeedrate: 2500,
     flow: 1,
@@ -107,7 +116,7 @@ export function defaultPrint(): PrintSettings {
     baseMargin: 20,
     basePattern: 'alternate',
     baseSpacing: 8,
-    baseFlow: 0.5,
+    baseFlow: 1,
     originX: 0,
     originY: 0,
     startGcode: DEFAULT_START_GCODE,
@@ -134,6 +143,7 @@ export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
     mode: p.mode === 'layers' ? 'spiral' : 'spiral', // flat layers: coming soon
     nozzle: num(p.nozzle, 0.5, 20, d.nozzle),
     layerHeight: num(p.layerHeight, 0.2, 20, d.layerHeight),
+    firstLayerHeight: num(p.firstLayerHeight, 0.3, 8, firstLayerFor(num(p.nozzle, 0.5, 20, d.nozzle))),
     feedrate: num(p.feedrate, 30, 20000, d.feedrate),
     travelFeedrate: num(p.travelFeedrate, 60, 30000, d.travelFeedrate),
     flow: num(p.flow, 0.1, 5, d.flow),
@@ -226,5 +236,9 @@ export function normalizeProject(raw: unknown): Project {
   const print = sanitizePrint({ ...d.print, ...rp })
   // v0.2 default k (0.05) over-extruded ×2 on the real printer: move untouched values to the calibrated default.
   if (rp.extrusionK === 0.05) print.extrusionK = d.print.extrusionK
+  // v0.5 default base flow (0.5) under-filled the base on the real printer: move untouched values to 1.0.
+  if (rp.baseFlow === 0.5) print.baseFlow = 1
+  // Saves from before the first-layer setting: 40 % of their own nozzle.
+  if (rp.firstLayerHeight === undefined) print.firstLayerHeight = firstLayerFor(print.nozzle)
   return { design, print }
 }

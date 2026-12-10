@@ -1,3 +1,4 @@
+import { Download, Flame, FileArchive, FileText, Route, Cylinder } from 'lucide-react'
 import { Layers, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw, Link, Unlink, ClipboardCheck, FileDown, Clapperboard, AlertTriangle, OctagonAlert, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ACCEPT, pickFile, saveSession } from './files'
@@ -12,6 +13,8 @@ import { useMemo, useState } from 'react'
 import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
 import { Button, Check, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
+import type { ExportSize } from '../io/exports'
+import { downloadAll, downloadModelStl, downloadPdf, downloadPreviewStl, downloadToolpathDxf, exportGcode } from './downloads'
 import { TEXTURE_IMAGE_ACCEPT, loadTextureImage, textureImageUrl } from '../io/textureImage'
 
 export function Sidebar({ tp }: { tp: Toolpath }) {
@@ -321,7 +324,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       )}
       {tab === 'wall' && (
         <>
-      <Section title="General" icon={<Layers size={15} />}>
+      <Section title="Slicing" icon={<Layers size={15} />}>
         <div>
           <div className="mb-1 text-xs text-muted">Nozzle</div>
           <select
@@ -338,7 +341,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             ))}
           </select>
           <p className="mt-1.5 text-[11px] leading-snug text-muted">
-            Picking a nozzle sets its layer height, feedrate, flow and base line width. You can adjust them after.
+            Picking a nozzle sets its layer heights, feedrate, flow, base flow and base line width. You can adjust them after.
           </p>
         </div>
         <Row label="Toolpath">
@@ -354,6 +357,9 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </Row>
         <NumberField label="Layer height" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
           hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
+        <NumberField label="First layer height" unit="mm" value={print.firstLayerHeight} min={Math.max(0.3, Math.round(print.nozzle * 1) / 10)} max={Math.min(8, print.nozzle)} step={0.1}
+          onChange={(v) => updatePrint({ firstLayerHeight: v })}
+          hint={`${Math.round((print.firstLayerHeight / print.nozzle) * 100)}% of nozzle diameter — pressed thinner onto the bed so it sticks. Later layers stack ${print.layerHeight} mm on it.`} />
         <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
         <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
@@ -384,6 +390,8 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       <Section title="Base" icon={<CircleDot size={15} />}>
         <NumberField label="Solid base layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
           hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Rings tween from a centre circle out to the wall\'s shape and texture, joined by short bridges.'} />
+        <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })}
+          hint="Extra flow on the base lines only. 1.0 printed well with the 8 mm nozzle." />
         <Row label="Pattern">
           <Segmented
             size="sm"
@@ -417,7 +425,6 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
         <NumberField label="Line width" unit="mm" value={print.baseSpacing} min={1} max={20} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })}
           hint={`Distance between base lines. Set to the nozzle (${print.nozzle} mm) when you pick a nozzle.`} />
-        <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })} />
       </Section>
 
         </>
@@ -435,7 +442,7 @@ const TABS: { id: SidebarTab; label: string; icon: ReactNode }[] = [
   { id: 'start', label: 'Start', icon: <FolderOpen size={16} /> },
   { id: 'form', label: 'Form', icon: <Spline size={16} /> },
   { id: 'texture', label: 'Texture', icon: <Waves size={16} /> },
-  { id: 'wall', label: 'General', icon: <Layers size={16} /> },
+  { id: 'wall', label: 'Slice', icon: <Layers size={16} /> },
   { id: 'base', label: 'Base', icon: <CircleDot size={16} /> },
   { id: 'review', label: 'Review', icon: <ClipboardCheck size={16} /> },
 ]
@@ -469,9 +476,31 @@ function TabBar({ tab, onChange }: { tab: SidebarTab; onChange: (t: SidebarTab) 
 function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
   const showcase = useStore((s) => s.showcase)
   const setShowcase = useStore((s) => s.setShowcase)
+  const heat = useStore((s) => s.flowHeatmap)
+  const setHeat = useStore((s) => s.setFlowHeatmap)
   const notify = useStore((s) => s.notify)
-  const [saving, setSaving] = useState(false)
+  const [size, setSize] = useState<ExportSize>('printed')
+  const [working, setWorking] = useState<string | null>(null)
   const rows = summaryRows(project, tp)
+  const fired = (1 - project.design.shrinkage / 100).toFixed(2)
+  /** Run one export: one at a time, with a spinner on its button and errors as a notice. */
+  const run = (id: string, what: string, fn: () => unknown) => async () => {
+    setWorking(id)
+    // Let the spinner paint before the (synchronous) geometry work starts.
+    await new Promise((r) => setTimeout(r, 30))
+    try {
+      await fn()
+    } catch (err) {
+      notify({ kind: 'error', text: `Could not make the ${what}: ${err instanceof Error ? err.message : String(err)}` })
+    } finally {
+      setWorking(null)
+    }
+  }
+  const DL = ({ id, what, icon, label, fn }: { id: string; what: string; icon: ReactNode; label: string; fn: () => unknown }) => (
+    <Button className="w-full justify-start" disabled={working !== null || tp.count < 2} onClick={run(id, what, fn)}>
+      {working === id ? <Loader2 size={14} className="animate-spin" /> : icon} {label}
+    </Button>
+  )
   return (
     <>
       <Section title="Summary" icon={<ClipboardCheck size={15} />}>
@@ -496,29 +525,40 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
           </div>
         )}
       </Section>
+      <Section title="Inspect" icon={<Flame size={15} />}>
+        <Button className="w-full" variant={heat ? 'primary' : undefined} onClick={() => setHeat(!heat)}>
+          <Flame size={14} /> {heat ? 'Hide flow heatmap' : 'Show flow heatmap'}
+        </Button>
+        <p className="text-[11px] leading-snug text-muted">
+          Colours the Toolpath and Preview views by flow compared with a normal wall bead: blue is less clay, green normal, red more. Shows the base flow, the thin first layer and the wall's start ramp and rim taper.
+        </p>
+      </Section>
+      <Section title="Download" icon={<Download size={15} />}>
+        <Row label="Model size">
+          <Segmented size="sm" value={size} onChange={setSize}
+            options={[
+              { value: 'printed', label: 'Printed', title: 'Shrinkage-adjusted: the size the printer lays down' },
+              { value: 'fired', label: 'Fired', title: 'Final size after drying and firing' },
+            ]} />
+        </Row>
+        <p className="text-[11px] leading-snug text-muted">
+          {size === 'printed' ? `DXF and STLs at the printed size (${project.design.shrinkage}% larger allowance). G-code is always printed size.` : `DXF and STLs at the fired size (× ${fired} of printed). G-code is always printed size.`}
+        </p>
+        <DL id="gcode" what="G-code" icon={<FileDown size={14} />} label="G-code" fn={exportGcode} />
+        <DL id="dxf" what="DXF" icon={<Route size={14} />} label="Toolpath (DXF)" fn={() => downloadToolpathDxf(size)} />
+        <DL id="bead" what="STL" icon={<Cylinder size={14} />} label="Printed preview (STL)" fn={() => downloadPreviewStl(size)} />
+        <DL id="model" what="STL" icon={<Box size={14} />} label="3D model, solid (STL)" fn={() => downloadModelStl(size)} />
+        <DL id="pdf" what="report" icon={<FileText size={14} />} label="PDF report" fn={downloadPdf} />
+        <Button className="w-full" variant="primary" disabled={working !== null || tp.count < 2} onClick={run('all', 'download pack', () => downloadAll(size))}>
+          {working === 'all' ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} Download everything (.zip)
+        </Button>
+        <p className="text-[11px] leading-snug text-muted">The zip has the G-code, PDF report, DXF, both STLs and the session file.</p>
+      </Section>
       <Section title="Present" icon={<Clapperboard size={15} />}>
         <Button className="w-full" variant={showcase ? 'primary' : undefined} onClick={() => setShowcase(!showcase)}>
           <Clapperboard size={14} /> {showcase ? 'Stop showcase' : 'Play showcase'}
         </Button>
         <p className="text-[11px] leading-snug text-muted">A slow turntable that fades from profile to 3D, toolpath and printed preview. Press Esc or click to stop.</p>
-        <Button
-          className="w-full"
-          disabled={saving || tp.count < 2}
-          onClick={async () => {
-            setSaving(true)
-            try {
-              const { saveReport } = await import('../io/report')
-              await saveReport(project, tp)
-            } catch (err) {
-              notify({ kind: 'error', text: `Could not make the report: ${err instanceof Error ? err.message : String(err)}` })
-            } finally {
-              setSaving(false)
-            }
-          }}
-        >
-          {saving ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} Save PDF report
-        </Button>
-        <p className="text-[11px] leading-snug text-muted">Views of the part, the print summary and the nozzle it needs — to pin by the printer or share.</p>
       </Section>
     </>
   )

@@ -19,6 +19,7 @@ describe('wall start', () => {
     p.print.baseLayers = 0
     p.print.pointsPerRev = 100
     p.design.shrinkage = 0
+    p.print.firstLayerHeight = p.print.layerHeight
     p.design.points = [{ z: 0, r: 40, w: 1 }, { z: 50, r: 40, w: 1 }, { z: 100, r: 40, w: 1 }]
     const tp = generateToolpath(p)
     const N = 100

@@ -2,7 +2,8 @@ import { MoveKind, type Toolpath } from './toolpath'
 
 /** Most path points turned into bead geometry; longer paths are thinned evenly within each run. */
 export const MAX_BEAD_POINTS = 250_000
-const SIDES = 8
+export const BEAD_SIDES = 8
+const SIDES = BEAD_SIDES
 
 export interface BeadMesh {
   /** three.js coordinates (x, z, −y), mm. */
@@ -13,13 +14,25 @@ export interface BeadMesh {
   drawUpTo: Uint32Array
   /** True when the path was thinned to stay under MAX_BEAD_POINTS. */
   thinned: boolean
+  /** Each continuous run of bead: [first vertex, number of rings]; rings are SIDES vertices each. */
+  runs: [number, number][]
+  /** Per-vertex RGB, when a point colour function was given. */
+  color: Float32Array | null
 }
 
 /**
  * Sweep a clay bead cross-section (a rounded rectangle, `width` × `height`) along the extruding moves of a toolpath.
  * The toolpath z is the nozzle tip, i.e. the top of the bead. Travel moves break the bead.
  */
-export function buildBead(tp: Toolpath, wallWidth: number, baseWidth: number, height: number, maxPoints = MAX_BEAD_POINTS): BeadMesh {
+export function buildBead(
+  tp: Toolpath,
+  wallWidth: number,
+  baseWidth: number,
+  height: number,
+  maxPoints = MAX_BEAD_POINTS,
+  /** Colour of the move ending at point i (e.g. the flow heatmap). */
+  pointColor?: (i: number) => [number, number, number],
+): BeadMesh {
   const n = tp.count
   const extruding = (i: number) => i > 0 && tp.kind[i] !== MoveKind.Travel && tp.e[i] > 0
   // Runs of consecutive extruding moves: [start point, end point] (the start point is where the first move begins).
@@ -47,6 +60,7 @@ export function buildBead(tp: Toolpath, wallWidth: number, baseWidth: number, he
   const segCount = chosen.reduce((s, r) => s + r.length - 1, 0)
   const position = new Float32Array(ringCount * SIDES * 3)
   const normal = new Float32Array(ringCount * SIDES * 3)
+  const color = pointColor ? new Float32Array(ringCount * SIDES * 3) : null
   const index = new Uint32Array(segCount * SIDES * 6)
   const drawUpTo = new Uint32Array(n)
 
@@ -63,8 +77,10 @@ export function buildBead(tp: Toolpath, wallWidth: number, baseWidth: number, he
   let v = 0
   let ix = 0
   let lastPoint = 0
+  const runVerts: [number, number][] = []
   chosen.forEach((pts) => {
     const base0 = v
+    runVerts.push([base0, pts.length])
     for (let q = 0; q < pts.length; q++) {
       const i = pts[q]
       const [x, y, z] = P(i)
@@ -82,6 +98,8 @@ export function buildBead(tp: Toolpath, wallWidth: number, baseWidth: number, he
       const w = (tp.kind[pts[Math.min(pts.length - 1, q + 1)]] === MoveKind.Base ? baseWidth : wallWidth) / 2
       const hh = height / 2
       const cz = z - hh
+      // A run's first point is where a travel ended: it takes the colour of the move leaving it.
+      const rgb = pointColor ? pointColor(q === 0 ? pts[Math.min(pts.length - 1, 1)] : i) : null
       for (let k = 0; k < SIDES; k++) {
         const [a, b] = prof[k]
         const ox = sx * a * w
@@ -101,6 +119,11 @@ export function buildBead(tp: Toolpath, wallWidth: number, baseWidth: number, he
         normal[o] = nnx
         normal[o + 1] = nnz
         normal[o + 2] = -nny
+        if (color && rgb) {
+          color[o] = rgb[0]
+          color[o + 1] = rgb[1]
+          color[o + 2] = rgb[2]
+        }
       }
       if (q > 0) {
         const r0 = base0 + (q - 1) * SIDES
@@ -123,5 +146,5 @@ export function buildBead(tp: Toolpath, wallWidth: number, baseWidth: number, he
     }
   })
   for (let j = lastPoint; j < n; j++) drawUpTo[j] = ix
-  return { position, normal, index, drawUpTo, thinned: stride > 1 }
+  return { position, normal, index, drawUpTo, thinned: stride > 1, runs: runVerts, color }
 }

@@ -8,10 +8,13 @@ import { getPrinter } from '../core/printers'
 import { MoveKind, type Toolpath } from '../core/toolpath'
 import type { Project } from '../core/types'
 import { Scene } from './Scene'
+import { flowColor, relativeFlow } from '../core/flow'
+import { useStore } from '../state/store'
+import { FlowLegend } from './FlowLegend'
 import { PlaybackBar, usePlayback } from './Playback'
 import { useResolvedTheme } from './theme'
 
-function colorsFor(tp: Toolpath, dark: boolean) {
+function colorsFor(tp: Toolpath, dark: boolean, flow: Float32Array | null) {
   const n = tp.count
   const col = new Float32Array(n * 3)
   const lo = new THREE.Color(dark ? '#7c2d12' : '#9a3412')
@@ -22,8 +25,9 @@ function colorsFor(tp: Toolpath, dark: boolean) {
   const c = new THREE.Color()
   for (let i = 0; i < n; i++) {
     const k = tp.kind[i]
-    if (k === MoveKind.Base) c.copy(base)
-    else if (k === MoveKind.Travel) c.copy(travel)
+    if (k === MoveKind.Travel) c.copy(travel)
+    else if (flow) c.setRGB(...flowColor(flow[i]), THREE.SRGBColorSpace)
+    else if (k === MoveKind.Base) c.copy(base)
     else c.copy(lo).lerp(hi, tp.pos[i * 3 + 2] / H)
     col[i * 3] = c.r
     col[i * 3 + 1] = c.g
@@ -32,7 +36,7 @@ function colorsFor(tp: Toolpath, dark: boolean) {
   return col
 }
 
-function Path({ tp, upto, dark }: { tp: Toolpath; upto: number; dark: boolean }) {
+function Path({ tp, upto, dark, flow }: { tp: Toolpath; upto: number; dark: boolean; flow: Float32Array | null }) {
   const size = useThree((s) => s.size)
   const { line, ghost, material } = useMemo(() => {
     const p = new Float32Array(tp.count * 3)
@@ -43,14 +47,14 @@ function Path({ tp, upto, dark }: { tp: Toolpath; upto: number; dark: boolean })
     }
     const g = new LineGeometry()
     g.setPositions(p)
-    g.setColors(colorsFor(tp, dark))
+    g.setColors(colorsFor(tp, dark, flow))
     const material = new LineMaterial({ linewidth: 2, vertexColors: true, worldUnits: false })
     const line = new Line2(g, material)
     const gg = new THREE.BufferGeometry()
     gg.setAttribute('position', new THREE.BufferAttribute(p, 3))
     const ghost = new THREE.Line(gg, new THREE.LineBasicMaterial({ color: dark ? '#52525b' : '#a8a29e', transparent: true, opacity: 0.25 }))
     return { line, ghost, material }
-  }, [tp, dark])
+  }, [tp, dark, flow])
 
   useEffect(() => {
     material.resolution.set(size.width, size.height)
@@ -90,22 +94,25 @@ export function ToolpathView({ project, tp }: { project: Project; tp: Toolpath }
   const dark = useResolvedTheme() === 'dark'
   const printer = getPrinter(project.design.printerId)
   const pb = usePlayback(tp)
+  const heat = useStore((s) => s.flowHeatmap)
+  const flow = useMemo(() => (heat ? relativeFlow(tp, project.print) : null), [heat, tp, project.print])
 
   return (
     <div className="relative h-full w-full">
       <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={tp.stats.height} radius={tp.stats.maxDiameter / 2} bedRadius={printer.diameter / 2}>
-        <Path tp={tp} upto={pb.upto} dark={dark} />
+        <Path tp={tp} upto={pb.upto} dark={dark} flow={flow} />
       </Scene>
       <PlaybackBar pb={pb} tp={tp} layerHeight={project.print.layerHeight} />
 
-      <div className="pointer-events-none absolute left-4 top-4 flex gap-3 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
+      {heat && <FlowLegend />}
+      {!heat && <div className="pointer-events-none absolute left-4 top-4 flex gap-3 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
         <span className="flex items-center gap-1.5">
           <i className="inline-block h-2 w-3 rounded-sm" style={{ background: dark ? '#60a5fa' : '#2563eb' }} /> Base
         </span>
         <span className="flex items-center gap-1.5">
           <i className="inline-block h-2 w-3 rounded-sm" style={{ background: 'linear-gradient(90deg,#9a3412,#fb923c)' }} /> Wall (by height)
         </span>
-      </div>
+      </div>}
     </div>
   )
 }

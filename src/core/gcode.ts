@@ -2,7 +2,7 @@ import { getPrinter } from './printers'
 import { MoveKind, type Toolpath } from './toolpath'
 import type { Project } from './types'
 
-export const APP_VERSION = '0.5.0'
+export const APP_VERSION = '0.6.0'
 
 const fmt = (v: number, digits: number) => {
   const m = 10 ** digits
@@ -88,7 +88,10 @@ export function gcodeFileName(name: string, date = new Date()): string {
 }
 
 export function downloadText(text: string, filename: string, type = 'text/plain') {
-  const blob = new Blob([text], { type })
+  downloadBlob(new Blob([text], { type }), filename)
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

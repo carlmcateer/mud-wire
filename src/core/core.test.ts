@@ -15,6 +15,7 @@ function defaultProject() {
   p.print.baseSpacing = 4
   p.print.baseFlow = 0.75
   p.print.basePattern = 'concentric'
+  p.print.firstLayerHeight = p.print.layerHeight
   return p
 }
 
@@ -313,7 +314,7 @@ describe('first-run defaults', () => {
     expect(p.design.points.map((q) => q.r)).toEqual([60, 66, 30, 22, 26])
     expect(p.design.shrinkage).toBe(13)
     expect(p.design.texture.type).toBe('none')
-    expect(p.print).toMatchObject({ nozzle: 8, layerHeight: 3.5, feedrate: 700, flow: 1, baseMode: 'oversized', baseMargin: 20, basePattern: 'alternate', baseSpacing: 8, baseFlow: 0.5 })
+    expect(p.print).toMatchObject({ nozzle: 8, layerHeight: 3.5, feedrate: 700, flow: 1, baseMode: 'oversized', baseMargin: 20, basePattern: 'alternate', baseSpacing: 8, baseFlow: 1, firstLayerHeight: 3.2 })
   })
 })
 

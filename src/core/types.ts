@@ -100,6 +100,8 @@ export interface PrintSettings {
   nozzle: number
   /** Layer height, mm (Z rise per revolution of the spiral). */
   layerHeight: number
+  /** Height of the first layer on the bed, mm (default 40 % of the nozzle). Later layers stack `layerHeight` on it. */
+  firstLayerHeight: number
   /** Print feedrate, mm/min. */
   feedrate: number
   /** Travel / non-printing feedrate, mm/min. */

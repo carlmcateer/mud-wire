@@ -2,8 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Upload, X } from 'lucide-react'
 import { buildProfile } from './core/profile'
 import { makeSurface } from './core/surface'
-import { generateToolpath } from './core/toolpath'
-import { downloadText, gcodeFileName, generateGcode } from './core/gcode'
+import { exportGcode } from './ui/downloads'
 import { useStore } from './state/store'
 import { Sidebar } from './ui/Sidebar'
 import { TopBar } from './ui/TopBar'
@@ -28,14 +27,6 @@ export default function App() {
   const lut = useMemo(() => buildProfile(deferred.design.points), [deferred.design.points])
   const surface = useMemo(() => makeSurface(deferred, lut), [deferred, lut])
   const { tp, busy } = useToolpath(project)
-
-  const exportGcode = () => {
-    const p = useStore.getState().project
-    const fresh = generateToolpath(p)
-    const errors = fresh.warnings.filter((w) => w.level === 'error').map((w) => w.text)
-    if (errors.length && !window.confirm(`This design has problems:\n\n• ${errors.join('\n• ')}\n\nExport anyway?`)) return
-    downloadText(generateGcode(p, fresh), gcodeFileName(p.design.name))
-  }
 
   return (
     <div className="flex h-full flex-col">

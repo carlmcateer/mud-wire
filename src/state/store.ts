@@ -27,12 +27,15 @@ interface State {
   aspectLock: boolean
   /** The rotating showcase animation is playing. */
   showcase: boolean
+  /** Colour the Toolpath and Preview views by flow (not persisted). */
+  flowHeatmap: boolean
   theme: ThemeMode
   selected: number | null
   setView: (v: View) => void
   setSidebarTab: (t: SidebarTab) => void
   setAspectLock: (v: boolean) => void
   setShowcase: (v: boolean) => void
+  setFlowHeatmap: (v: boolean) => void
   setTheme: (t: ThemeMode) => void
   setSelected: (i: number | null) => void
   updateDesign: (p: Partial<Design>) => void
@@ -104,6 +107,7 @@ export const useStore = create<State>()(
       sidebarTab: 'start',
       aspectLock: false,
       showcase: false,
+      flowHeatmap: false,
       theme: 'system',
       selected: null,
       pendingMesh: null,
@@ -113,6 +117,8 @@ export const useStore = create<State>()(
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setAspectLock: (aspectLock) => set({ aspectLock }),
       setShowcase: (showcase) => set({ showcase }),
+      // The heatmap only shows on the Toolpath and Preview views, so switch to Preview from the others.
+      setFlowHeatmap: (flowHeatmap) => set((s) => ({ flowHeatmap, view: flowHeatmap && s.view !== 'toolpath' && s.view !== 'preview' ? 'preview' : s.view })),
       setTheme: (theme) => set({ theme }),
       setSelected: (selected) => set({ selected }),
       updateDesign: (p) =>
