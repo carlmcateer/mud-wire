@@ -71,7 +71,7 @@ export function PreviewView({ project, tp }: { project: Project; tp: Toolpath })
       </Scene>
       <PlaybackBar pb={pb} tp={tp} layerHeight={project.print.layerHeight} />
       {heat && <FlowLegend />}
-      <div className="pointer-events-none absolute left-4 top-4 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
+      <div className={`pointer-events-none absolute left-4 top-4 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur ${heat ? 'hidden md:block' : ''}`}>
         Printed clay · {project.print.nozzle} mm bead × {project.print.layerHeight} mm layers
         {thinned && ' · simplified for display'}
       </div>

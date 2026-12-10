@@ -31,14 +31,15 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <TopBar onExport={exportGcode} canExport={tp.count > 1} />
-      <div className="flex min-h-0 flex-1">
+      {/* Phones: the viewport on top and the settings below it; wider screens: settings on the left. */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <Sidebar tp={tp} />
-        <main className="relative min-w-0 flex-1">
+        <main className="relative order-first h-[44dvh] min-h-[260px] min-w-0 shrink-0 md:order-none md:h-auto md:min-h-0 md:flex-1 md:shrink">
           {view === 'profile' && <ProfileEditor surface={surface} />}
           {view === '3d' && <Vase3D project={deferred} surface={surface} />}
           {view === 'toolpath' && <ToolpathView project={deferred} tp={tp} />}
           {view === 'preview' && <PreviewView project={deferred} tp={tp} />}
-          <div className="pointer-events-none absolute right-4 top-4">
+          <div className="pointer-events-none absolute right-4 top-4 hidden md:block">
             <StatsPanel tp={tp} busy={busy} />
           </div>
           {showcase && tp.count > 1 && <Showcase project={deferred} surface={surface} tp={tp} />}
@@ -64,7 +65,7 @@ function Toast() {
   return (
     <div
       role="status"
-      className={`absolute left-1/2 top-4 z-20 flex max-w-lg -translate-x-1/2 items-start gap-2 rounded-xl border bg-panel px-3.5 py-2.5 text-[12.5px] leading-snug shadow-lg ${
+      className={`absolute left-1/2 top-4 z-20 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-xl border bg-panel px-3.5 py-2.5 text-[12.5px] leading-snug shadow-lg ${
         notice.kind === 'error' ? 'border-danger/60 text-danger' : 'border-line'
       }`}
     >

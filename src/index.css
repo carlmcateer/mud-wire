@@ -62,6 +62,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* iOS zooms into any focused field under 16 px; keep fields at 16 px on phones. */
+@media (max-width: 767px) {
+  input:not([type='range']):not([type='checkbox']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 input[type='range'] {
   accent-color: var(--accent);
 }

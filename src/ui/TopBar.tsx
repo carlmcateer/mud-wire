@@ -14,8 +14,8 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
   const { setView, setTheme, updateDesign } = useStore.getState()
   const [about, setAbout] = useState(false)
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-      <div className="flex w-[276px] items-center gap-2.5">
+    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:h-14 md:flex-nowrap md:py-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 md:w-[276px] md:flex-none">
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold leading-tight tracking-tight">Mud Wire</div>
@@ -28,26 +28,30 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
         </div>
       </div>
 
-      <div className="flex flex-1 justify-center">
+      {/* Phones: the view switcher gets its own full-width row under the title. */}
+      <div className="order-last flex w-full justify-center md:order-none md:w-auto md:flex-1">
         <Segmented<View>
           value={view}
           onChange={setView}
           options={[
-            { value: 'profile', label: <><Spline size={15} /> Profile</> },
-            { value: '3d', label: <><Box size={15} /> 3D</> },
-            { value: 'toolpath', label: <><Route size={15} /> Toolpath</> },
-            { value: 'preview', label: <><Cylinder size={15} /> Preview</> },
+            { value: 'profile', label: <><Spline size={15} /> Profile</>, title: 'Profile' },
+            { value: '3d', label: <><Box size={15} /> 3D</>, title: '3D' },
+            { value: 'toolpath', label: <><Route size={15} /> Toolpath</>, title: 'Toolpath' },
+            { value: 'preview', label: <><Cylinder size={15} /> Preview</>, title: 'Preview' },
           ]}
         />
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <Button variant="ghost" title="Open session (.mudwire)" onClick={() => pickFile(ACCEPT.session)}>
-          <FolderOpen size={16} />
-        </Button>
-        <Button variant="ghost" title="Save session (.mudwire)" onClick={saveSession}>
-          <Save size={16} />
-        </Button>
+      <div className="flex items-center gap-0.5 md:gap-1.5">
+        {/* Open / save are also in the Start tab, so phones drop them here to make room. */}
+        <div className="hidden items-center gap-1.5 sm:flex">
+          <Button variant="ghost" title="Open session (.mudwire)" onClick={() => pickFile(ACCEPT.session)}>
+            <FolderOpen size={16} />
+          </Button>
+          <Button variant="ghost" title="Save session (.mudwire)" onClick={saveSession}>
+            <Save size={16} />
+          </Button>
+        </div>
         <Button variant="ghost" title={`Theme: ${theme}`} onClick={() => setTheme(THEME_NEXT[theme])}>
           {theme === 'system' ? <Monitor size={16} /> : theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
         </Button>
@@ -55,7 +59,7 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
           <Info size={16} />
         </Button>
         <Button variant="primary" onClick={onExport} disabled={!canExport} className="ml-1">
-          <Download size={15} /> Export G-code
+          <Download size={15} /> <span className="hidden sm:inline">Export </span>G-code
         </Button>
       </div>
       {about && <About onClose={() => setAbout(false)} />}

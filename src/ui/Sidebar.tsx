@@ -48,7 +48,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
   }
 
   return (
-    <aside className="flex h-full w-[300px] shrink-0 flex-col border-r border-line bg-panel">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-line bg-panel md:h-full md:w-[300px] md:flex-none md:shrink-0 md:border-r md:border-t-0">
       <TabBar tab={tab} onChange={setSidebarTab} />
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
       {tab === 'start' && (
@@ -430,7 +430,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </>
       )}
       {tab === 'review' && <ReviewTab project={project} tp={tp} />}
-      <p className="px-4 py-4 text-[11px] leading-snug text-muted">
+      <p className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-[11px] leading-snug text-muted">
         Everything runs locally in your browser — nothing is uploaded. Your work is saved automatically on this device.
       </p>
       </div>

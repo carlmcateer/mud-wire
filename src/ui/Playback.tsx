@@ -53,7 +53,7 @@ export function PlaybackBar({ pb, tp, layerHeight }: { pb: ReturnType<typeof use
   const z = tp.pos[Math.min(upto, tp.count - 1) * 3 + 2] ?? 0
   const layer = Math.max(0, Math.floor(z / layerHeight + 1e-6))
   return (
-    <div className="absolute inset-x-4 bottom-4 mx-auto flex max-w-3xl items-center gap-3 rounded-xl border border-line bg-panel/90 px-3 py-2 shadow-lg backdrop-blur">
+    <div className="absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl items-center gap-2 rounded-xl md:inset-x-4 md:bottom-4 md:gap-3 border border-line bg-panel/90 px-3 py-2 shadow-lg backdrop-blur">
       <button
         type="button"
         title="Restart"
@@ -88,11 +88,11 @@ export function PlaybackBar({ pb, tp, layerHeight }: { pb: ReturnType<typeof use
         }}
         className="h-1.5 flex-1 cursor-pointer"
       />
-      <div className="w-44 text-right text-[11px] leading-tight tabular-nums text-muted">
+      <div className="shrink-0 whitespace-nowrap text-right text-[11px] leading-tight tabular-nums text-muted sm:w-44">
         <div>
-          Layer {layer} · Z {z.toFixed(1)} mm
+          <span className="hidden sm:inline">Layer {layer} · </span>Z {z.toFixed(1)} mm
         </div>
-        <div>
+        <div className="hidden sm:block">
           {formatDuration(frac * total)} / {formatDuration(total)}
         </div>
       </div>
