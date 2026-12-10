@@ -11,7 +11,8 @@ import { buildProfile } from '../core/profile'
 import { useMemo, useState } from 'react'
 import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
-import { Button, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
+import { Button, Check, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
+import { TEXTURE_IMAGE_ACCEPT, loadTextureImage, textureImageUrl } from '../io/textureImage'
 
 export function Sidebar({ tp }: { tp: Toolpath }) {
   const project = useStore((s) => s.project)
@@ -251,30 +252,65 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             <button
               key={t.id}
               type="button"
-              disabled={t.comingSoon}
-              onClick={() => updateTexture({ type: t.id })}
+              onClick={() => {
+                if (t.id === tex.type) return
+                // Alternative starts from WASP's own defaults: 3 mm, 18 cells, flipping every 3 layers.
+                updateTexture(t.id === 'alternative' ? { type: t.id, amplitude: 3, count: 18, everyNLayers: 3 } : { type: t.id })
+              }}
               className={`flex items-center justify-between gap-1 rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
-                tex.type === t.id
-                  ? 'border-accent bg-accent-soft font-semibold text-accent'
-                  : 'border-line hover:border-muted disabled:cursor-not-allowed disabled:text-muted disabled:hover:border-line'
+                tex.type === t.id ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line hover:border-muted'
               }`}
             >
               {t.label}
-              {t.comingSoon && <ComingSoon />}
             </button>
           ))}
         </div>
         {tex.type !== 'none' && (
           <>
             <p className="text-[11px] leading-snug text-muted">{TEXTURES.find((t) => t.id === tex.type)?.description}</p>
+            {tex.type === 'image' && <TextureImagePicker />}
             <NumberField label="Amplitude" unit="mm" value={tex.amplitude} min={0} max={20} step={0.1} onChange={(v) => updateTexture({ amplitude: v })} />
-            <NumberField label="Waves around" value={tex.count} min={1} max={80} step={1} onChange={(v) => updateTexture({ count: Math.round(v) })} />
-            {tex.type === 'verticalWaves' && (
+            {(tex.type === 'waves' || tex.type === 'verticalWaves' || tex.type === 'alternative') && (
+              <NumberField label={tex.type === 'alternative' ? 'Cells around' : 'Waves around'} value={tex.count} min={1} max={80} step={1} onChange={(v) => updateTexture({ count: Math.round(v) })} />
+            )}
+            {(tex.type === 'verticalWaves' || tex.type === 'alternative') && (
               <>
                 <NumberField label="Flip every N layers" value={tex.everyNLayers} min={1} max={30} step={1} onChange={(v) => updateTexture({ everyNLayers: Math.max(1, Math.round(v)) })} />
                 <NumberField label="Start offset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
               </>
             )}
+            {tex.type === 'bubbles' && (
+              <>
+                <NumberField label="Bubble width" unit="mm" value={tex.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleWidth: v })}
+                  hint="Rounded so a whole number of bubbles fits round the widest part of the vase." />
+                <NumberField label="Bubble height" unit="mm" value={tex.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleHeight: v })} />
+              </>
+            )}
+            {tex.type === 'image' && (
+              <>
+                <Row label="Fit">
+                  <Segmented size="sm" value={tex.imageFit} onChange={(v) => updateTexture({ imageFit: v })}
+                    options={[{ value: 'wrap', label: 'Wrap', title: 'Stretch the picture once round the vase and over its height' }, { value: 'tile', label: 'Tile', title: 'Repeat tiles of a fixed width' }]} />
+                </Row>
+                {tex.imageFit === 'wrap' ? (
+                  <NumberField label="Scale" unit="%" value={tex.imageScale} min={10} max={400} step={1} onChange={(v) => updateTexture({ imageScale: v })}
+                    hint="100 % covers the whole vase once. Smaller repeats it (if Repeat is on)." />
+                ) : (
+                  <NumberField label="Tile width" unit="mm" value={tex.imageScale} min={10} max={400} step={1} onChange={(v) => updateTexture({ imageScale: v })}
+                    hint="Rounded so whole tiles fit round the widest part. Height follows the picture's proportions." />
+                )}
+                <NumberField label="Horizontal position" unit="%" value={tex.imageX} min={0} max={100} step={1} onChange={(v) => updateTexture({ imageX: v })} />
+                <NumberField label="Vertical position" unit="%" value={tex.imageY} min={0} max={100} step={1} onChange={(v) => updateTexture({ imageY: v })} />
+                <Check label="Repeat horizontally" checked={tex.imageRepeatX} onChange={(v) => updateTexture({ imageRepeatX: v })} />
+                <Check label="Repeat vertically" checked={tex.imageRepeatY} onChange={(v) => updateTexture({ imageRepeatY: v })} />
+                <Check label="Invert (white pushes out)" checked={tex.imageInvert} onChange={(v) => updateTexture({ imageInvert: v })} />
+              </>
+            )}
+            <div className="mt-1 border-t border-line pt-2 text-xs font-medium">Z gradient</div>
+            <NumberField label="Strength" unit="%" value={tex.gradientStrength} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientStrength: v })}
+              hint="0 = the same strength all the way up. Higher fades the texture away from the peak." />
+            <NumberField label="Peak" unit="%" value={tex.gradientPeak} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientPeak: v })}
+              hint="Where the texture is strongest: 0 bottom, 50 middle, 100 top." />
           </>
         )}
         <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })}
@@ -587,6 +623,45 @@ function GcodeBox({ label, value, onChange, onReset }: { label: string; value: s
         rows={6}
         className="scroll-thin w-full resize-y rounded-lg border border-line bg-panel-2 p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-accent"
       />
+    </div>
+  )
+}
+
+/** Choose / replace / remove the Image texture's picture, with a thumbnail. */
+function TextureImagePicker() {
+  const image = useStore((s) => s.project.design.texture.image)
+  const url = useMemo(() => (image ? textureImageUrl(image) : null), [image])
+  const choose = () => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = TEXTURE_IMAGE_ACCEPT
+    input.onchange = async () => {
+      const f = input.files?.[0]
+      if (!f) return
+      const st = useStore.getState()
+      try {
+        st.updateTexture({ image: await loadTextureImage(f) })
+      } catch (e) {
+        st.notify({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+      }
+    }
+    input.click()
+  }
+  return (
+    <div className="flex items-center gap-2">
+      {url ? (
+        <img src={url} alt="" className="h-12 w-12 shrink-0 rounded border border-line object-cover" />
+      ) : (
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-dashed border-line text-[10px] text-muted">none</div>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-xs">{image ? image.name : 'No picture yet'}</div>
+        <div className="text-[11px] text-muted">PNG, JPG or BMP. Black = full amplitude, white = none.</div>
+        <div className="mt-1 flex gap-1.5">
+          <Button onClick={choose}><Upload size={13} /> {image ? 'Replace' : 'Choose image'}</Button>
+          {image && <Button variant="ghost" onClick={() => useStore.getState().updateTexture({ image: null })} title="Remove picture"><Trash2 size={13} /></Button>}
+        </div>
+      </div>
     </div>
   )
 }

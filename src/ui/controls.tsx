@@ -196,3 +196,12 @@ export function Row({ label, children }: { label: string; children: ReactNode })
     </div>
   )
 }
+
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-xs text-muted">
+      {label}
+      <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--color-accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}

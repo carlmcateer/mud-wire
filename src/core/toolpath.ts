@@ -1,6 +1,6 @@
 import { getPrinter } from './printers'
 import { makeSurface, type Surface } from './surface'
-import { textureMaxOffset } from './textures'
+import { textureFeaturesAround, textureMaxOffset } from './textures'
 import { sectionRadius } from './outline'
 import type { Project, Warning } from './types'
 
@@ -266,6 +266,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   const ox = print.originX
   const oy = print.originY
   const ePerMm = print.extrusionK * h * print.nozzle * print.flow
+  const texFeatures = textureFeaturesAround(design.texture, Math.PI * 2 * Math.max(surface.maxR / surface.scale, 1))
   const b = new Builder()
 
   const baseCount = Math.max(0, Math.min(Math.round(print.baseLayers), Math.floor(H / h) - 1))
@@ -327,7 +328,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     const geoms = Array.from({ length: baseCount }, (_, i) => layerGeom(h * (i + 1)))
     const n = Math.max(...geoms.map((g) => g.n))
     // Points per ring: ~2 mm segments, capped (independently of the wall's resolution) and by the overall budget.
-    const texN = bestAmp > 0 ? Math.max(N, Math.ceil(Math.max(1, Math.round(design.texture.count)) * 6)) : 0
+    const texN = bestAmp > 0 ? Math.max(N, Math.ceil(texFeatures * 6)) : 0
     let cap = Math.max(720, texN)
     if (n * cap * baseCount > MAX_BASE_POINTS) cap = Math.max(24, Math.floor(MAX_BASE_POINTS / (n * baseCount)))
     const pointsFor = (r: number) => Math.min(cap, Math.max(12, Math.ceil((2 * Math.PI * r) / 2), texN))
@@ -425,7 +426,9 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   const spiralSteps = Math.max(0, Math.ceil(((H - z0) / h) * N))
   for (let i = 1; i <= spiralSteps; i++) {
     const z = Math.min(z0 + (h * i) / N, H)
-    wallPoint(wallStart + (N + i) * dTheta, z, 1)
+    // The first spiral lap climbs off the flat lap: at angle θ the gap below is only h·θ/2π, so ramp the bead
+    // up from nothing (the mirror of the rim taper) instead of laying a full bead on the start.
+    wallPoint(wallStart + (N + i) * dTheta, z, Math.min(1, i / N))
   }
   if (spiralSteps > 0) {
     for (let i = 1; i <= N; i++) wallPoint(wallStart + (N + spiralSteps + i) * dTheta, H, 1 - i / N)
@@ -469,8 +472,10 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   if (surface.maxOverhang > 35) warnings.push({ level: surface.maxOverhang > 50 ? 'error' : 'warn', text: `Overhang of ${surface.maxOverhang.toFixed(0)}° from vertical — wet clay usually sags beyond ~30–35°.` })
   if (h > print.nozzle) warnings.push({ level: 'warn', text: 'Layer height is larger than the nozzle diameter.' })
   if (surface.minR - textureMaxOffset(design.texture) < print.nozzle * 2) warnings.push({ level: 'warn', text: 'The neck is very narrow for this nozzle.' })
-  if (design.texture.type !== 'none' && design.texture.count * 8 > N)
-    warnings.push({ level: 'warn', text: `Only ${(N / design.texture.count).toFixed(1)} points per wave — raise points per revolution for a smoother texture.` })
+  if (texFeatures > 0 && texFeatures * 8 > N)
+    warnings.push({ level: 'warn', text: `Only ${(N / texFeatures).toFixed(1)} points per ${design.texture.type === 'bubbles' ? 'bubble' : 'wave'} — raise points per revolution for a smoother texture.` })
+  if (design.texture.type === 'image' && !design.texture.image)
+    warnings.push({ level: 'warn', text: 'Image texture is selected but no picture is loaded — the wall is smooth.' })
   if (H < h * 2) warnings.push({ level: 'error', text: 'The vase is lower than two layers.' })
 
   return {

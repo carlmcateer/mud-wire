@@ -8,25 +8,49 @@ export interface ControlPoint {
   w: number
 }
 
-export type TextureType =
-  | 'none'
-  | 'waves'
-  | 'verticalWaves'
-  | 'bubbles'
-  | 'alternative'
-  | 'image'
-  | 'zGradient'
+export type TextureType = 'none' | 'waves' | 'verticalWaves' | 'bubbles' | 'alternative' | 'image'
+
+/** A greyscale picture for the Image texture. */
+export interface TextureImage {
+  name: string
+  w: number
+  h: number
+  /** Base64 of w × h bytes, row by row from the top; 0 = black, 255 = white. */
+  data: string
+}
+
+export type ImageFit = 'wrap' | 'tile'
 
 export interface TextureSettings {
   type: TextureType
   /** Peak radial offset, mm. */
   amplitude: number
-  /** Number of waves around the circumference (integer so the pattern closes). */
+  /** Waves / cells around the circumference (integer so the pattern closes). */
   count: number
-  /** Vertical waves: the pattern flips every N layers. */
+  /** Vertical waves / Alternative: the pattern flips every N layers. */
   everyNLayers: number
-  /** Vertical waves: shift the start of the pattern by this many layers. */
+  /** Vertical waves / Alternative: shift the start of the pattern by this many layers. */
   startOffset: number
+  /** Bubbles: size of one bubble cell around and up, mm (fired size). */
+  bubbleWidth: number
+  bubbleHeight: number
+  /** Image texture. */
+  image: TextureImage | null
+  /** wrap: the picture stretches once around and over the height; tile: tiles of a fixed size in mm. */
+  imageFit: ImageFit
+  /** Picture size, %: of the vase (wrap) or of 100 mm wide (tile). */
+  imageScale: number
+  /** Picture position around / up the vase, %. */
+  imageX: number
+  imageY: number
+  imageRepeatX: boolean
+  imageRepeatY: boolean
+  /** Swap black and white (white pushes out). */
+  imageInvert: boolean
+  /** Z gradient, applies to every texture: 0 = uniform, 100 = fades to nothing away from the peak. */
+  gradientStrength: number
+  /** Z gradient: height of full strength, % (0 bottom, 50 middle, 100 top). */
+  gradientPeak: number
 }
 
 /** Where the vase form comes from. */

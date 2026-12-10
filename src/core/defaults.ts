@@ -1,4 +1,4 @@
-import type { ControlPoint, Design, PrintSettings, Project, TextureSettings, TextureType } from './types'
+import type { ControlPoint, Design, PrintSettings, Project, TextureImage, TextureSettings, TextureType } from './types'
 
 // Start / end code copied from the lab's known-good WASP 40100 file (the lab's reference test file).
 export const DEFAULT_START_GCODE = `; Start G-code for WASP 40100 Clay Printer with CFS
@@ -47,7 +47,25 @@ export function defaultDesign(): Design {
     // First-run setup matches the lab's last good test print (Dec 2026): bottle, 13 % shrinkage, 8 mm nozzle.
     points: PRESETS.find((q) => q.id === 'bottle')!.points.map((q) => ({ ...q })),
     shrinkage: 13,
-    texture: { type: 'none', amplitude: 3, count: 12, everyNLayers: 4, startOffset: 0 },
+    texture: {
+      type: 'none',
+      amplitude: 3,
+      count: 12,
+      everyNLayers: 4,
+      startOffset: 0,
+      bubbleWidth: 10,
+      bubbleHeight: 10,
+      image: null,
+      imageFit: 'wrap',
+      imageScale: 100,
+      imageX: 0,
+      imageY: 0,
+      imageRepeatX: true,
+      imageRepeatY: true,
+      imageInvert: false,
+      gradientStrength: 0,
+      gradientPeak: 50,
+    },
   }
 }
 
@@ -136,14 +154,38 @@ export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
 
 export function sanitizeTexture(t: Partial<TextureSettings>): TextureSettings {
   const d = defaultDesign().texture
-  const types: TextureType[] = ['none', 'waves', 'verticalWaves']
+  const types: TextureType[] = ['none', 'waves', 'verticalWaves', 'bubbles', 'alternative', 'image']
+  const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def)
   return {
     type: types.includes(t.type as TextureType) ? (t.type as TextureType) : 'none',
     amplitude: num(t.amplitude, 0, 50, d.amplitude),
     count: num(t.count, 1, 200, d.count, true),
     everyNLayers: num(t.everyNLayers, 1, 200, d.everyNLayers, true),
     startOffset: num(t.startOffset, -1000, 1000, 0),
+    bubbleWidth: num(t.bubbleWidth, 2, 500, d.bubbleWidth),
+    bubbleHeight: num(t.bubbleHeight, 2, 500, d.bubbleHeight),
+    image: sanitizeTextureImage(t.image),
+    imageFit: t.imageFit === 'tile' ? 'tile' : 'wrap',
+    imageScale: num(t.imageScale, 10, 400, d.imageScale),
+    imageX: num(t.imageX, 0, 100, 0),
+    imageY: num(t.imageY, 0, 100, 0),
+    imageRepeatX: bool(t.imageRepeatX, d.imageRepeatX),
+    imageRepeatY: bool(t.imageRepeatY, d.imageRepeatY),
+    imageInvert: bool(t.imageInvert, d.imageInvert),
+    gradientStrength: num(t.gradientStrength, 0, 100, 0),
+    gradientPeak: num(t.gradientPeak, 0, 100, d.gradientPeak),
   }
+}
+
+/** Keep a texture picture only if it is well formed: sensible size and exactly w × h bytes of data. */
+function sanitizeTextureImage(im: unknown): TextureImage | null {
+  if (!im || typeof im !== 'object') return null
+  const m = im as Partial<TextureImage>
+  if (!Number.isInteger(m.w) || !Number.isInteger(m.h) || m.w! < 2 || m.h! < 2 || m.w! > 1024 || m.h! > 1024) return null
+  if (typeof m.data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(m.data)) return null
+  const pad = m.data.endsWith('==') ? 2 : m.data.endsWith('=') ? 1 : 0
+  if ((m.data.length * 3) / 4 - pad !== m.w! * m.h!) return null
+  return { name: str(m.name, 'image', 200), w: m.w!, h: m.h!, data: m.data }
 }
 
 /** Fill any missing fields (older saved files) from defaults and clamp everything to safe ranges. */

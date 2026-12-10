@@ -90,12 +90,18 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
   const h = Math.max(print.layerHeight, 0.05)
   const minWall = Math.max(print.nozzle / 2, 0.5)
   const tex = design.texture
-  const finish = (r: number, theta: number, z: number) => Math.max((r + textureOffset(tex, theta, z / h)) * scale, minWall)
+  // Texture features (bubbles, image tiles) are sized on the widest lap so they close evenly round the vase.
+  const meshG = design.source === 'mesh' && design.mesh ? meshGrid(design.mesh) : null
+  const texHeight = meshG ? meshG.data.height : lut.height
+  const texCirc = Math.PI * 2 * Math.max(meshG ? meshG.maxR : lut.maxR, 1)
+  const finish = (r: number, theta: number, z: number) =>
+    Math.max((r + textureOffset(tex, theta, { z: z / scale, layer: z / h, height: texHeight, circumference: texCirc })) * scale, minWall)
   const smooth = (r: number) => Math.max(r * scale, minWall)
 
-  if (design.source === 'mesh' && design.mesh) {
-    const g = meshGrid(design.mesh)
-    const height = design.mesh.height
+  if (meshG) {
+    const g = meshG
+    const mesh = g.data
+    const height = mesh.height
     return {
       source: 'mesh',
       lut,
@@ -106,8 +112,8 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       maxOverhang: g.maxOverhang,
       monotonic: true,
       silhouette: (zd) => {
-        const fz = Math.min(Math.max(zd / height, 0), 1) * design.mesh!.zSteps
-        const j = Math.min(Math.floor(fz), design.mesh!.zSteps - 1)
+        const fz = Math.min(Math.max(zd / height, 0), 1) * mesh.zSteps
+        const j = Math.min(Math.floor(fz), mesh.zSteps - 1)
         const t = fz - j
         return g.rowMax[j] * (1 - t) + g.rowMax[j + 1] * t
       },
