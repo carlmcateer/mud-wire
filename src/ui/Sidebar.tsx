@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react'
 import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
 import { Button, Check, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
+import { AttractorsPanel } from './AttractorsPanel'
 import type { ExportSize } from '../io/exports'
 import { downloadAll, downloadModelStl, downloadPdf, downloadPreviewStl, downloadToolpathDxf, exportGcode } from './downloads'
 import { TEXTURE_IMAGE_ACCEPT, loadTextureImage, textureImageUrl } from '../io/textureImage'
@@ -20,7 +21,7 @@ import { TEXTURE_IMAGE_ACCEPT, loadTextureImage, textureImageUrl } from '../io/t
 export function Sidebar({ tp }: { tp: Toolpath }) {
   const project = useStore((s) => s.project)
   const selected = useStore((s) => s.selected)
-  const { updateDesign, updatePrint, updateTexture, setPoints, movePoint, deletePoint, addPoint, setSelected } = useStore.getState()
+  const { updateDesign, updatePrint, updateTexture, updateTwist, setPoints, movePoint, deletePoint, addPoint, setSelected } = useStore.getState()
   const { design, print } = project
   const printer = getPrinter(design.printerId)
   const pts = design.points
@@ -242,7 +243,23 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </div>
 
         <Row label="Polygon sides / corner radius"><ComingSoon /></Row>
-        <Row label="Twist"><ComingSoon /></Row>
+      </Section>
+
+      <Section title="Twist" icon={<RotateCw size={15} />}>
+        <NumberField label="Total twist" unit="°" value={design.twist.degrees} min={-360} max={360} step={5}
+          onChange={(v) => updateTwist({ degrees: v })}
+          hint={design.source === 'revolve'
+            ? 'Turns the form and texture as it rises; negative turns the other way. A round profile only shows twist through its texture.'
+            : 'Turns the form and texture as it rises; negative turns the other way.'} />
+        <Row label="Build-up">
+          <Segmented size="sm" value={design.twist.easing} onChange={(v) => updateTwist({ easing: v })}
+            options={[
+              { value: 'linear', label: 'Even', title: 'The same turn per layer all the way up' },
+              { value: 'easeIn', label: 'In', title: 'Starts gently, turns most near the top' },
+              { value: 'easeOut', label: 'Out', title: 'Turns most near the bottom, settles at the top' },
+              { value: 'easeInOut', label: 'In-out', title: 'Gentle at both ends, most turn in the middle' },
+            ]} />
+        </Row>
       </Section>
 
         </>
@@ -319,6 +336,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })}
           hint="Points around each lap of the wall. Fine textures need more (about 5 per wave)." />
       </Section>
+      <AttractorsPanel height={fired.h} maxR={fired.d / 2} />
 
         </>
       )}

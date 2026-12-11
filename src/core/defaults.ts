@@ -1,4 +1,4 @@
-import type { ControlPoint, Design, PrintSettings, Project, TextureImage, TextureSettings, TextureType } from './types'
+import type { Attractor, ControlPoint, Design, PrintSettings, Project, TextureImage, TextureSettings, TextureType, TwistEasing, TwistSettings } from './types'
 
 // Start / end code copied from the lab's known-good WASP 40100 file (the lab's reference test file).
 export const DEFAULT_START_GCODE = `; Start G-code for WASP 40100 Clay Printer with CFS
@@ -65,7 +65,10 @@ export function defaultDesign(): Design {
       imageInvert: false,
       gradientStrength: 0,
       gradientPeak: 50,
+      attractors: [],
+      attractorOutside: 0,
     },
+    twist: { degrees: 0, easing: 'linear' },
   }
 }
 
@@ -184,6 +187,36 @@ export function sanitizeTexture(t: Partial<TextureSettings>): TextureSettings {
     imageInvert: bool(t.imageInvert, d.imageInvert),
     gradientStrength: num(t.gradientStrength, 0, 100, 0),
     gradientPeak: num(t.gradientPeak, 0, 100, d.gradientPeak),
+    attractors: (Array.isArray(t.attractors) ? t.attractors : [])
+      .filter((a) => a && typeof a === 'object')
+      .slice(0, MAX_ATTRACTORS)
+      .map((a, i) => sanitizeAttractor(a, i)),
+    attractorOutside: num(t.attractorOutside, 0, 100, d.attractorOutside),
+  }
+}
+
+export const MAX_ATTRACTORS = 12
+
+function sanitizeAttractor(a: Partial<Attractor>, i: number): Attractor {
+  return {
+    id: str(a.id, `a${i}`, 40),
+    kind: a.kind === 'plane' ? 'plane' : 'point',
+    x: num(a.x, -5000, 5000, 0),
+    z: num(a.z, -5000, 5000, 0),
+    x2: num(a.x2, -5000, 5000, 100),
+    z2: num(a.z2, -5000, 5000, 0),
+    angle: num(a.angle, -360, 360, 0),
+    radius: num(a.radius, 1, 2000, 40),
+    effect: a.effect === 'fade' ? 'fade' : 'grow',
+    strength: num(a.strength, 0, 100, 100),
+  }
+}
+
+export function sanitizeTwist(t: Partial<TwistSettings> | undefined): TwistSettings {
+  const easings: TwistEasing[] = ['linear', 'easeIn', 'easeOut', 'easeInOut']
+  return {
+    degrees: num(t?.degrees, -720, 720, 0),
+    easing: easings.includes(t?.easing as TwistEasing) ? (t!.easing as TwistEasing) : 'linear',
   }
 }
 
@@ -208,6 +241,7 @@ export function normalizeProject(raw: unknown): Project {
   design.printerId = str(rd.printerId, d.design.printerId, 50)
   design.shrinkage = num(rd.shrinkage, 0, 40, d.design.shrinkage)
   design.texture = sanitizeTexture({ ...d.design.texture, ...(rd.texture ?? {}) })
+  design.twist = sanitizeTwist(rd.twist && typeof rd.twist === 'object' ? rd.twist : undefined)
   const pts = Array.isArray(rd.points) ? rd.points.filter((q) => q && typeof q === 'object') : []
   design.points = (pts.length >= 2 ? pts : d.design.points)
     .slice(0, 100)

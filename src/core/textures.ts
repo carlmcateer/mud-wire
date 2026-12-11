@@ -1,4 +1,4 @@
-import type { TextureImage, TextureSettings, TextureType } from './types'
+import type { Attractor, TextureImage, TextureSettings, TextureType } from './types'
 
 export interface TextureInfo {
   id: TextureType
@@ -37,6 +37,12 @@ export interface TextureContext {
   height: number
   /** Circumference used to size features in mm (bubbles, image tiles): that of the widest radius. */
   circumference: number
+  /**
+   * For attractors: the point's real angle (before twist) and its untextured radius, design mm.
+   * Without `r` attractors are ignored.
+   */
+  worldTheta?: number
+  r?: number
 }
 
 /**
@@ -127,6 +133,59 @@ export function gradientWeight(t: TextureSettings, z: number, height: number): n
   return Math.min(1, Math.max(0, 1 - (t.gradientStrength / 100) * d))
 }
 
+/** Distance (design mm) from the surface point (px, py, pz) to an attractor. */
+export function attractorDistance(a: Attractor, px: number, py: number, pz: number): number {
+  const ang = (a.angle * Math.PI) / 180
+  const ux = Math.cos(ang)
+  const uy = Math.sin(ang)
+  // The attractor's first point in 3D: x along the view plane's horizontal, z up.
+  const ax = a.x * ux
+  const ay = a.x * uy
+  if (a.kind === 'point') return Math.hypot(px - ax, py - ay, pz - a.z)
+  // Plane: the line (x, z)→(x2, z2) in the view plane, extended perpendicular to the view.
+  let dx = a.x2 - a.x
+  let dz = a.z2 - a.z
+  const len = Math.hypot(dx, dz)
+  if (len < 1e-6) {
+    dx = 1
+    dz = 0
+  } else {
+    dx /= len
+    dz /= len
+  }
+  // In-view normal of the line (−dz, dx), taken into 3D.
+  const nx = -dz * ux
+  const ny = -dz * uy
+  const nz = dx
+  return Math.abs(nx * (px - ax) + ny * (py - ay) + nz * (pz - a.z))
+}
+
+/** Influence 0…1 of one attractor at distance d: 1 on it, easing to 0 at its radius, times its strength. */
+function attractorWeight(a: Attractor, d: number): number {
+  const s = Math.min(Math.max(1 - d / Math.max(a.radius, 1e-6), 0), 1)
+  return s * s * (3 - 2 * s) * (a.strength / 100)
+}
+
+/**
+ * Texture strength 0…1 from the attractors at a surface point (world angle theta, height z, radius r; design mm).
+ * Grow attractors raise it from `attractorOutside` towards 1 near them; fade attractors then lower it.
+ */
+export function attractorFactor(t: TextureSettings, theta: number, z: number, r: number): number {
+  const list = t.attractors
+  if (!list || list.length === 0) return 1
+  const px = r * Math.cos(theta)
+  const py = r * Math.sin(theta)
+  let grow = -1
+  let fade = 1
+  for (const a of list) {
+    const w = attractorWeight(a, attractorDistance(a, px, py, z))
+    if (a.effect === 'grow') grow = Math.max(grow, w)
+    else fade *= 1 - w
+  }
+  const base = grow < 0 ? 1 : t.attractorOutside / 100 + (1 - t.attractorOutside / 100) * grow
+  return base * fade
+}
+
 /** Radial offset (mm) of the textured surface at angle `theta` (rad). */
 export function textureOffset(t: TextureSettings, theta: number, c: TextureContext): number {
   if (t.type === 'none') return 0
@@ -160,7 +219,8 @@ export function textureOffset(t: TextureSettings, theta: number, c: TextureConte
     default:
       return 0
   }
-  return o * gradientWeight(t, c.z, c.height)
+  const att = c.r === undefined ? 1 : attractorFactor(t, c.worldTheta ?? theta, c.z, c.r)
+  return o * gradientWeight(t, c.z, c.height) * att
 }
 
 /** Largest radial offset the texture can produce, mm. */

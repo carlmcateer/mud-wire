@@ -51,6 +51,42 @@ export interface TextureSettings {
   gradientStrength: number
   /** Z gradient: height of full strength, % (0 bottom, 50 middle, 100 top). */
   gradientPeak: number
+  /** Points and planes that grow or fade the texture near them. */
+  attractors: Attractor[]
+  /** Texture strength away from every grow attractor, % (0 = only near them). */
+  attractorOutside: number
+}
+
+export type AttractorKind = 'point' | 'plane'
+export type AttractorEffect = 'grow' | 'fade'
+
+/**
+ * A texture attractor, placed in the Profile view (the vertical plane through the axis at `angle`).
+ * Lengths are design (fired) mm; x is the signed distance from the axis (negative = left side of the view).
+ */
+export interface Attractor {
+  id: string
+  kind: AttractorKind
+  x: number
+  z: number
+  /** Plane: second point of the line drawn in the Profile view; the plane runs perpendicular to the view. */
+  x2: number
+  z2: number
+  /** Rotation about the vase axis, degrees (0 = the Profile view's plane, on +X). */
+  angle: number
+  /** Influence distance, mm. */
+  radius: number
+  effect: AttractorEffect
+  /** 0–100 %. */
+  strength: number
+}
+
+export type TwistEasing = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
+
+export interface TwistSettings {
+  /** Total rotation from the bottom to the top of the vase, degrees (positive = anticlockwise seen from above). */
+  degrees: number
+  easing: TwistEasing
 }
 
 /** Where the vase form comes from. */
@@ -88,6 +124,8 @@ export interface Design {
   /** Clay shrinkage to compensate, percent (0–25). The print is scaled up by 1 / (1 - s). */
   shrinkage: number
   texture: TextureSettings
+  /** Rotation of the whole form and its texture about the vertical axis, building up the height. */
+  twist: TwistSettings
 }
 
 export type ToolpathMode = 'spiral' | 'layers'

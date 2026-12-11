@@ -3,7 +3,11 @@
 Design vases for clay printing and generate G-code for the WASP 40100 LDM — entirely in the browser.
 
 - **Profile** — edit a revolved NURBS curve (drag points, double-click to add, Delete to remove, weights).
-- **Textures** — Waves and Vertical waves (more coming soon).
+- **Textures** — Waves, Vertical waves, Bubbles, Alternative and Image (displacement from a picture), with a Z gradient.
+  **Attractors** (Texture tab) grow or fade the texture near points and planes you place in the Profile view; a plane is
+  the line you draw there, running straight through the vase.
+- **Twist** (Form tab) — turns the whole form and its texture as it rises: total degrees and how it builds up (even, in,
+  out, in-out). On a round profile it shows through the texture as spirals; sections and meshes twist in shape.
 - **Slicing** — continuous spiral wall, G-code in the lab's WASP 40100 dialect (M83 relative E, `G1 F X Y Z E`).
 - **Base** — concentric rings that tween from a centre circle out to the wall's shape and texture, joined by short bridges (no spiral tail gap).
   *Oversized* (default) prints the base 20 mm past the wall to trim back while leather-hard; *Fitted* makes each base layer follow the profile.

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { defaultProject, normalizeProject, sanitizePrint, sanitizeTexture } from '../core/defaults'
-import type { ControlPoint, Design, FormSource, MeshData, PrintSettings, Project, SectionData, TextureSettings } from '../core/types'
+import { defaultProject, MAX_ATTRACTORS, normalizeProject, sanitizePrint, sanitizeTexture, sanitizeTwist } from '../core/defaults'
+import type { Attractor, ControlPoint, Design, FormSource, MeshData, PrintSettings, Project, SectionData, TextureSettings, TwistSettings } from '../core/types'
 import type { RawMesh } from '../import/mesh'
 
 export type View = 'profile' | '3d' | 'toolpath' | 'preview'
@@ -31,6 +31,8 @@ interface State {
   flowHeatmap: boolean
   theme: ThemeMode
   selected: number | null
+  /** Id of the texture attractor being edited (not persisted). */
+  selectedAttractor: string | null
   setView: (v: View) => void
   setSidebarTab: (t: SidebarTab) => void
   setAspectLock: (v: boolean) => void
@@ -41,6 +43,11 @@ interface State {
   updateDesign: (p: Partial<Design>) => void
   updatePrint: (p: Partial<PrintSettings>) => void
   updateTexture: (p: Partial<TextureSettings>) => void
+  updateTwist: (p: Partial<TwistSettings>) => void
+  setSelectedAttractor: (id: string | null) => void
+  addAttractor: (a: Omit<Attractor, 'id'>) => void
+  updateAttractor: (id: string, p: Partial<Attractor>) => void
+  removeAttractor: (id: string) => void
   setPoints: (pts: ControlPoint[]) => void
   movePoint: (i: number, p: Partial<ControlPoint>) => void
   addPoint: (p: { z: number; r: number }) => void
@@ -110,6 +117,7 @@ export const useStore = create<State>()(
       flowHeatmap: false,
       theme: 'system',
       selected: null,
+      selectedAttractor: null,
       pendingMesh: null,
       notice: null,
       busy: null,
@@ -120,7 +128,7 @@ export const useStore = create<State>()(
       // The heatmap only shows on the Toolpath and Preview views, so switch to Preview from the others.
       setFlowHeatmap: (flowHeatmap) => set((s) => ({ flowHeatmap, view: flowHeatmap && s.view !== 'toolpath' && s.view !== 'preview' ? 'preview' : s.view })),
       setTheme: (theme) => set({ theme }),
-      setSelected: (selected) => set({ selected }),
+      setSelected: (selected) => set({ selected, ...(selected !== null ? { selectedAttractor: null } : {}) }),
       updateDesign: (p) =>
         set((s) => {
           const design = { ...s.project.design, ...p }
@@ -132,6 +140,32 @@ export const useStore = create<State>()(
         set((s) => ({
           project: { ...s.project, design: { ...s.project.design, texture: sanitizeTexture({ ...s.project.design.texture, ...p }) } },
         })),
+      updateTwist: (p) =>
+        set((s) => ({ project: { ...s.project, design: { ...s.project.design, twist: sanitizeTwist({ ...s.project.design.twist, ...p }) } } })),
+      setSelectedAttractor: (selectedAttractor) => set({ selectedAttractor, ...(selectedAttractor ? { selected: null } : {}) }),
+      addAttractor: (a) =>
+        set((s) => {
+          const t = s.project.design.texture
+          if (t.attractors.length >= MAX_ATTRACTORS) return {}
+          const id = `a${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`
+          const texture = sanitizeTexture({ ...t, attractors: [...t.attractors, { ...a, id }] })
+          return { selectedAttractor: id, selected: null, project: { ...s.project, design: { ...s.project.design, texture } } }
+        }),
+      updateAttractor: (id, p) =>
+        set((s) => {
+          const t = s.project.design.texture
+          const attractors = t.attractors.map((a) => (a.id === id ? { ...a, ...p, id } : a))
+          return { project: { ...s.project, design: { ...s.project.design, texture: sanitizeTexture({ ...t, attractors }) } } }
+        }),
+      removeAttractor: (id) =>
+        set((s) => {
+          const t = s.project.design.texture
+          const texture = sanitizeTexture({ ...t, attractors: t.attractors.filter((a) => a.id !== id) })
+          return {
+            selectedAttractor: s.selectedAttractor === id ? null : s.selectedAttractor,
+            project: { ...s.project, design: { ...s.project.design, texture } },
+          }
+        }),
       setPoints: (pts) =>
         set((s) => ({
           selected: null,
@@ -181,8 +215,8 @@ export const useStore = create<State>()(
       setPendingMesh: (pendingMesh) => set({ pendingMesh }),
       notify: (notice) => set({ notice }),
       setBusy: (busy) => set({ busy }),
-      loadProject: (p) => set({ project: normalizeProject(p), selected: null }),
-      resetProject: () => set({ project: defaultProject(), selected: null }),
+      loadProject: (p) => set({ project: normalizeProject(p), selected: null, selectedAttractor: null }),
+      resetProject: () => set({ project: defaultProject(), selected: null, selectedAttractor: null }),
     }),
     {
       name: 'mud-wire-v1',

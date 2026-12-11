@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { Surface } from '../core/surface'
-import type { Project } from '../core/types'
+import type { Attractor, Project } from '../core/types'
+import { useStore } from '../state/store'
+import { ATTRACTOR_COLORS } from './AttractorsPanel'
 import { getPrinter } from '../core/printers'
 import { Scene } from './Scene'
 import { ShrinkLegend } from './ProfileEditor'
@@ -73,6 +75,7 @@ export function Vase3D({ project, surface }: { project: Project; surface: Surfac
               <meshStandardMaterial color="#b97550" roughness={0.9} side={THREE.DoubleSide} />
             </mesh>
           )}
+          <Attractors3D project={project} surface={surface} />
         </group>
         {ghost && (
           <mesh geometry={geo.wall} renderOrder={2}>
@@ -82,5 +85,73 @@ export function Vase3D({ project, surface }: { project: Project; surface: Surfac
       </Scene>
       {ghost && <ShrinkLegend shrinkage={project.design.shrinkage} />}
     </div>
+  )
+}
+
+/**
+ * Texture attractors in the 3D view (printed mm, inside the fired-size group): a dot with a faint reach sphere
+ * for points, a translucent sheet for planes. Shown while the Texture tab is open or an attractor is selected.
+ */
+function Attractors3D({ project, surface }: { project: Project; surface: Surface }) {
+  const tab = useStore((s) => s.sidebarTab)
+  const selectedId = useStore((s) => s.selectedAttractor)
+  const list = project.design.texture.attractors
+  if (list.length === 0 || (tab !== 'texture' && !selectedId)) return null
+  return (
+    <>
+      {list.map((a) => (
+        <Attractor3D key={a.id} a={a} project={project} surface={surface} selected={a.id === selectedId} />
+      ))}
+    </>
+  )
+}
+
+function Attractor3D({ a, project, surface, selected }: { a: Attractor; project: Project; surface: Surface; selected: boolean }) {
+  const sc = surface.scale
+  const { originX: ox, originY: oy } = project.print
+  const ang = (a.angle * Math.PI) / 180
+  const ux = Math.cos(ang)
+  const uy = Math.sin(ang)
+  const color = ATTRACTOR_COLORS[a.effect]
+  // Print (x, y, z) → three (x, z, −y), scaled to printed mm like the vase.
+  const at = (x: number, z: number) => new THREE.Vector3(ox + x * sc * ux, z * sc, -(oy + x * sc * uy))
+
+  const plane = useMemo(() => {
+    if (a.kind !== 'plane') return null
+    let dx = a.x2 - a.x
+    let dz = a.z2 - a.z
+    const len = Math.hypot(dx, dz)
+    if (len < 1e-6) (dx = 1), (dz = 0)
+    else (dx /= len), (dz /= len)
+    const e1 = new THREE.Vector3(dx * ux, dz, -dx * uy).normalize() // along the drawn line
+    const e2 = new THREE.Vector3(-uy, 0, -ux).normalize() // straight through the view
+    const n = new THREE.Vector3().crossVectors(e1, e2).normalize()
+    const m = new THREE.Matrix4().makeBasis(e1, e2, n)
+    const q = new THREE.Quaternion().setFromRotationMatrix(m)
+    const span = (Math.max(len, surface.maxR / sc) + surface.maxR / sc + 40) * sc
+    const depth = (2 * surface.maxR / sc + 60) * sc
+    const mid = at((a.x + a.x2) / 2, (a.z + a.z2) / 2)
+    return { q, span, depth, mid }
+  }, [a, sc, ox, oy, surface.maxR])
+
+  if (plane)
+    return (
+      <mesh position={plane.mid} quaternion={plane.q} renderOrder={3}>
+        <planeGeometry args={[plane.span, plane.depth]} />
+        <meshBasicMaterial color={color} transparent opacity={selected ? 0.28 : 0.16} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+    )
+  const p = at(a.x, a.z)
+  return (
+    <group position={p}>
+      <mesh renderOrder={3}>
+        <sphereGeometry args={[Math.max(3, surface.maxR * 0.03), 20, 14]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+      <mesh renderOrder={3}>
+        <sphereGeometry args={[a.radius * sc, 32, 20]} />
+        <meshBasicMaterial color={color} transparent opacity={selected ? 0.16 : 0.09} depthWrite={false} />
+      </mesh>
+    </group>
   )
 }

@@ -2,7 +2,7 @@ import { buildProfile, radiusAt, type ProfileLUT } from './profile'
 import { sectionRadius } from './outline'
 import { textureOffset } from './textures'
 import { decodeGrid } from '../import/mesh'
-import type { MeshData, Project } from './types'
+import type { MeshData, Project, TwistEasing } from './types'
 
 /** The vase wall as printed: radius as a function of angle and print height. */
 export interface Surface {
@@ -83,6 +83,37 @@ function meshLookup(g: MeshGrid, theta: number, zd: number): number {
   return (a * (1 - tj) + b * tj) * g.sR
 }
 
+/** Twist easing: fraction of the total twist reached at fraction u (0…1) of the height. */
+export function twistEase(e: TwistEasing): (u: number) => number {
+  switch (e) {
+    case 'easeIn':
+      return (u) => u * u
+    case 'easeOut':
+      return (u) => 1 - (1 - u) * (1 - u)
+    case 'easeInOut':
+      return (u) => u * u * (3 - 2 * u)
+    default:
+      return (u) => u
+  }
+}
+
+/**
+ * Steepest overhang (degrees from vertical) of a twisted non-round form, sampled on a coarse grid:
+ * twisting a shape with corners makes the wall slide sideways as it rises.
+ */
+function twistedOverhang(r: (theta: number, zd: number) => number, height: number, untwisted: number): number {
+  const T = 144
+  const step = Math.max(3, height / 120)
+  let worst = untwisted
+  for (let z = step; z <= height + 1e-6; z += step)
+    for (let k = 0; k < T; k++) {
+      const th = (k / T) * Math.PI * 2
+      const dr = Math.abs(r(th, z) - r(th, z - step))
+      worst = Math.max(worst, (Math.atan2(dr, step) * 180) / Math.PI)
+    }
+  return worst
+}
+
 export function makeSurface(project: Project, lut = buildProfile(project.design.points)): Surface {
   const { design, print } = project
   const s = Math.min(Math.max(design.shrinkage, 0), 50) / 100
@@ -94,8 +125,15 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
   const meshG = design.source === 'mesh' && design.mesh ? meshGrid(design.mesh) : null
   const texHeight = meshG ? meshG.data.height : lut.height
   const texCirc = Math.PI * 2 * Math.max(meshG ? meshG.maxR : lut.maxR, 1)
+  // Twist: the form and the texture are turned by tw(z) at height z; attractors stay where they were placed.
+  const twistRad = ((design.twist?.degrees ?? 0) * Math.PI) / 180
+  const ease = twistEase(design.twist?.easing ?? 'linear')
+  const tw = (z: number) => (twistRad === 0 ? 0 : twistRad * ease(Math.min(Math.max(z / scale / Math.max(texHeight, 1e-6), 0), 1)))
   const finish = (r: number, theta: number, z: number) =>
-    Math.max((r + textureOffset(tex, theta, { z: z / scale, layer: z / h, height: texHeight, circumference: texCirc })) * scale, minWall)
+    Math.max(
+      (r + textureOffset(tex, theta - tw(z), { z: z / scale, layer: z / h, height: texHeight, circumference: texCirc, worldTheta: theta, r })) * scale,
+      minWall,
+    )
   const smooth = (r: number) => Math.max(r * scale, minWall)
 
   if (meshG) {
@@ -109,7 +147,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       height: height * scale,
       maxR: g.maxR * scale,
       minR: g.minR * scale,
-      maxOverhang: g.maxOverhang,
+      maxOverhang: twistRad === 0 ? g.maxOverhang : twistedOverhang((th, zd) => meshLookup(g, th - tw(zd * scale), zd), height, g.maxOverhang),
       monotonic: true,
       silhouette: (zd) => {
         const fz = Math.min(Math.max(zd / height, 0), 1) * mesh.zSteps
@@ -117,8 +155,8 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
         const t = fz - j
         return g.rowMax[j] * (1 - t) + g.rowMax[j + 1] * t
       },
-      radius: (theta, z) => finish(meshLookup(g, theta, z / scale), theta, z),
-      plain: (theta, z) => smooth(meshLookup(g, theta, z / scale)),
+      radius: (theta, z) => finish(meshLookup(g, theta - tw(z), z / scale), theta, z),
+      plain: (theta, z) => smooth(meshLookup(g, theta - tw(z), z / scale)),
     }
   }
 
@@ -132,11 +170,14 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       height: lut.height * scale,
       maxR: lut.maxR * scale,
       minR: lut.minR * minSec * scale,
-      maxOverhang: lut.maxOverhang,
+      maxOverhang:
+        twistRad === 0
+          ? lut.maxOverhang
+          : twistedOverhang((th, zd) => radiusAt(lut, zd) * sectionRadius(radii, th - tw(zd * scale)), lut.height, lut.maxOverhang),
       monotonic: lut.monotonic,
       silhouette: (zd) => radiusAt(lut, zd),
-      radius: (theta, z) => finish(radiusAt(lut, z / scale) * sectionRadius(radii, theta), theta, z),
-      plain: (theta, z) => smooth(radiusAt(lut, z / scale) * sectionRadius(radii, theta)),
+      radius: (theta, z) => finish(radiusAt(lut, z / scale) * sectionRadius(radii, theta - tw(z)), theta, z),
+      plain: (theta, z) => smooth(radiusAt(lut, z / scale) * sectionRadius(radii, theta - tw(z))),
     }
   }
 
