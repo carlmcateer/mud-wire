@@ -259,10 +259,13 @@ export function Row({ label, children, help }: { label: string; children: ReactN
   )
 }
 
-export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Check({ label, checked, onChange, help }: { label: string; checked: boolean; onChange: (v: boolean) => void; help?: HelpId }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-xs text-muted">
-      {label}
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-xs text-muted" {...helpHover(help)}>
+      <span className="flex items-center gap-1">
+        {label}
+        {help && <HelpInfo id={help} />}
+      </span>
       <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--color-accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   )

@@ -1,6 +1,6 @@
 import { PRESETS, defaultProject, nozzlePreset } from '../core/defaults'
 import { buildProfile, radiusAt } from '../core/profile'
-import type { Attractor, Project } from '../core/types'
+import type { Attractor, Project, TextureImage } from '../core/types'
 import type { ClipSpec } from './clipRender'
 
 /** Dev-only: what each help clip shows. Rendered by clips.html into public/help/clips/. */
@@ -49,6 +49,33 @@ function plane(p: Project, tilt: number, over: Partial<Attractor> = {}): Attract
   return { id: 'a2', kind: 'plane', x: -lut.maxR - 30, z: z - tilt, x2: lut.maxR + 30, z2: z + tilt, angle: 0, radius: 22, effect: 'grow', strength: 100, ...over }
 }
 const onFront = { az: -25, spin: 50, el: 10 }
+/** Base clips on a tall tulip: low down to see the base's edge, or from above to see its lines. */
+const lowBase = { el: 9, spin: 35, y: 0.28, size: 230 }
+const topBase = { el: 50, spin: 30, y: 0, size: 115 }
+const tulip = (f: (p: Project) => void = () => {}) =>
+  make((p) => {
+    p.design.points = preset('tulip')
+    f(p)
+  })
+
+/** A bold chevron picture for the image-texture clips (black pushes out). */
+function chevrons(): TextureImage {
+  const w = 128
+  const h = 96
+  let str = ''
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const v = (x + Math.abs((y % 32) - 16) * 1.5) % 32 < 13 ? 0 : 255
+      str += String.fromCharCode(v)
+    }
+  return { name: 'chevrons.png', w, h, data: btoa(str) }
+}
+const imageVase = (f: (p: Project) => void = () => {}) =>
+  vase((p) => {
+    Object.assign(p.design.texture, { type: 'image', amplitude: 4, image: chevrons(), imageFit: 'wrap', imageScale: 100 })
+    p.print.pointsPerRev = 400
+    f(p)
+  })
 
 const scaled = (fz: number, fr: number) =>
   make((p) => {
@@ -280,17 +307,140 @@ export const CLIPS: ClipSpec[] = [
     camera: { el: 55, spin: 30, y: 0.2 },
     caption: (p) => `${p.print.baseLayers} base layers`,
   },
+  // Oversized vs fitted, as the printed bead: a tulip seen from low down, so the flange round the foot shows.
   {
     id: 'base.size',
-    view: 'toolpath',
+    view: 'preview',
     seconds: 4,
     steps: (['oversized', 'fitted'] as const).map((m) =>
-      make((p) => {
-        p.design.points = preset('bowl')
+      tulip((p) => {
         p.print.baseMode = m
       }),
     ),
-    camera: { el: 55, spin: 30, y: 0.2 },
-    caption: (p) => (p.print.baseMode === 'oversized' ? 'Oversized: trim back later' : 'Fitted: under the wall'),
+    camera: lowBase,
+    caption: (p) => (p.print.baseMode === 'oversized' ? 'Oversized: trim back when leather-hard' : 'Fitted: the base stays under the wall'),
+  },
+  {
+    id: 'base.margin',
+    view: 'preview',
+    seconds: 4.5,
+    steps: [5, 20, 40].map((m) => tulip((p) => (p.print.baseMargin = m))),
+    camera: lowBase,
+    caption: (p) => `${p.print.baseMargin} mm past the wall`,
+  },
+  {
+    id: 'base.pattern',
+    view: 'toolpath',
+    seconds: 4,
+    steps: (['concentric', 'alternate'] as const).map((m) =>
+      tulip((p) => {
+        p.print.basePattern = m
+        p.print.baseLayers = 2
+      }),
+    ),
+    camera: topBase,
+    maxZ: 12,
+    caption: (p) => (p.print.basePattern === 'concentric' ? 'Rings' : 'Rings + lines'),
+  },
+  {
+    id: 'base.lineWidth',
+    view: 'toolpath',
+    seconds: 4.5,
+    steps: [5, 8, 12].map((w) => tulip((p) => ((p.print.baseSpacing = w), (p.print.baseLayers = 1)))),
+    camera: topBase,
+    maxZ: 8,
+    caption: (p) => `Line width ${p.print.baseSpacing} mm`,
+  },
+
+  // ---- Advanced mode ----
+  {
+    id: 'form.weight',
+    view: 'profile',
+    highlight: 2,
+    at: (u) => make((p) => (p.design.points[2] = { ...p.design.points[2], w: r1(lerp(0.3, 4, u)) })),
+    caption: (p) => `Weight ${p.design.points[2].w.toFixed(1)}`,
+  },
+  {
+    id: 'form.twistEasing',
+    view: 'form',
+    seconds: 6,
+    steps: (['linear', 'easeIn', 'easeOut', 'easeInOut'] as const).map((e) => waves((p) => (p.design.twist = { degrees: 180, easing: e }))),
+    camera: { spin: 20 },
+    caption: (p) => `Build-up: ${{ linear: 'Even', easeIn: 'In', easeOut: 'Out', easeInOut: 'In-out' }[p.design.twist.easing]}`,
+  },
+  { id: 'texture.image', view: 'form', project: imageVase(), camera: { spin: 60 }, caption: () => 'Image texture' },
+  {
+    id: 'texture.imageFit',
+    view: 'form',
+    seconds: 4,
+    steps: [imageVase(), imageVase((p) => Object.assign(p.design.texture, { imageFit: 'tile', imageScale: 60 }))],
+    camera: { spin: 20 },
+    caption: (p) => (p.design.texture.imageFit === 'wrap' ? 'Wrap' : 'Tile · 60 mm'),
+  },
+  {
+    id: 'texture.imagePosition',
+    view: 'form',
+    at: (u) => imageVase((p) => (p.design.texture.imageY = Math.round(lerp(0, 50, u)))),
+    camera: { spin: 0 },
+    caption: (p) => `Vertical position ${p.design.texture.imageY}%`,
+  },
+  {
+    id: 'texture.imageInvert',
+    view: 'form',
+    seconds: 4,
+    steps: [imageVase(), imageVase((p) => (p.design.texture.imageInvert = true))],
+    camera: { spin: 20 },
+    caption: (p) => (p.design.texture.imageInvert ? 'Inverted' : 'Normal'),
+  },
+  {
+    id: 'texture.startOffset',
+    view: 'form',
+    seconds: 4.5,
+    steps: [0, 2, 4].map((o) =>
+      vase((p) => Object.assign(p.design.texture, { type: 'verticalWaves', amplitude: 4, count: 14, everyNLayers: 6, startOffset: o })),
+    ),
+    camera: { spin: 0, el: 6 },
+    caption: (p) => `Start offset ${p.design.texture.startOffset} layers`,
+  },
+  {
+    id: 'texture.gradientStrength',
+    view: 'form',
+    at: (u) => waves((p) => Object.assign(p.design.texture, { amplitude: 5, gradientStrength: Math.round(lerp(0, 100, u)), gradientPeak: 0 })),
+    camera: { spin: 25 },
+    caption: (p) => `Gradient strength ${p.design.texture.gradientStrength}% · peak at the foot`,
+  },
+  {
+    id: 'texture.gradientPeak',
+    view: 'form',
+    at: (u) => waves((p) => Object.assign(p.design.texture, { amplitude: 5, gradientStrength: 100, gradientPeak: Math.round(lerp(0, 100, u)) })),
+    camera: { spin: 25 },
+    caption: (p) => `Peak ${p.design.texture.gradientPeak}%`,
+  },
+  {
+    id: 'texture.pointsPerRev',
+    view: 'preview',
+    seconds: 4.5,
+    steps: [72, 120, 360].map((n) => waves((p) => ((p.design.texture.count = 28), (p.print.pointsPerRev = n)))),
+    camera: { spin: 0, el: 25, y: 0.97, size: 120 },
+    caption: (p) => `${p.print.pointsPerRev} points per revolution`,
+  },
+  {
+    id: 'attractor.angle',
+    view: 'form',
+    at: (u) => bubbles((p) => (p.design.texture.attractors = [point(p, { radius: 55, angle: Math.round(lerp(-70, 70, u)) })])),
+    camera: { az: 0, spin: 0, el: 10 },
+    caption: (p) => `Around the vase ${p.design.texture.attractors[0].angle}°`,
+  },
+  {
+    id: 'attractor.position',
+    view: 'form',
+    at: (u) =>
+      bubbles((p) => {
+        const lut = buildProfile(p.design.points, 300)
+        const z = Math.round(lerp(0.25, 0.8, u) * lut.height)
+        p.design.texture.attractors = [point(p, { radius: 45, z, x: radiusAt(lut, z) })]
+      }),
+    camera: { az: 0, spin: 0, el: 10 },
+    caption: (p) => `Height ${p.design.texture.attractors[0].z} mm`,
   },
 ]

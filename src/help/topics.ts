@@ -267,6 +267,210 @@ export const HELP = {
     body: 'Sends the video through your device’s share sheet, or offers links for the main social sites when the browser cannot share files.',
     docs: 'review-and-export#showcase',
   },
+
+  // ---- Advanced mode ------------------------------------------------------------------------------------------
+
+  // Start
+  'start.section': {
+    title: 'Extruded section',
+    body: 'Start from an SVG or DXF outline of the vase seen from above. The profile curve then sets how wide that outline is at each height, so a flower or polygon can swell and narrow like a vase.',
+    docs: 'advanced#imports',
+  },
+  'start.mesh': {
+    title: 'Imported mesh',
+    body: 'Start from an STL or STEP model. It is centred, stood on the bed and sliced into one outer wall; size and shrinkage still apply.',
+    docs: 'advanced#imports',
+  },
+
+  // Form
+  'form.weight': {
+    title: 'Control point weight',
+    body: 'How strongly the selected point pulls the curve towards itself. Above 1 makes a tighter bend there; below 1 softens it.',
+    clip: true,
+    docs: 'advanced#form',
+  },
+  'form.twistEasing': {
+    title: 'Twist build-up',
+    body: 'How the twist is spread up the height: Even turns the same every layer; In gathers it near the top; Out near the bottom; In-out in the middle.',
+    clip: true,
+    docs: 'advanced#form',
+  },
+
+  // Texture
+  'texture.image': {
+    title: 'Image texture',
+    body: 'Pushes the wall out from a picture: black is the full amplitude, white leaves the wall smooth. High-contrast pictures with bold shapes work best.',
+    clip: true,
+    docs: 'advanced#image',
+  },
+  'texture.imageFit': {
+    title: 'Image fit',
+    body: 'Wrap stretches the picture once round the vase and over its height. Tile repeats it in tiles of a set width, keeping its proportions.',
+    clip: true,
+    docs: 'advanced#image',
+  },
+  'texture.imageScale': {
+    title: 'Image scale',
+    body: 'Wrap: 100% covers the vase once; smaller repeats the picture (with Repeat on). Tile: the width of each tile, rounded so whole tiles fit round the widest part.',
+    docs: 'advanced#image',
+  },
+  'texture.imagePosition': {
+    title: 'Image position',
+    body: 'Slides the picture round the vase (horizontal) or up and down it (vertical), as a percentage of its size.',
+    clip: true,
+    docs: 'advanced#image',
+  },
+  'texture.imageRepeat': {
+    title: 'Repeat',
+    body: 'Whether the picture repeats round the vase and up it when it is smaller than the wall. Off leaves the rest of the wall smooth.',
+    docs: 'advanced#image',
+  },
+  'texture.imageInvert': {
+    title: 'Invert',
+    body: 'Swaps the picture’s light and dark, so white pushes the wall out and black stays smooth.',
+    clip: true,
+    docs: 'advanced#image',
+  },
+  'texture.startOffset': {
+    title: 'Start offset',
+    body: 'Shifts where the woven pattern’s first band begins, in layers. Use it to line the bands up with the foot or the rim.',
+    clip: true,
+    docs: 'advanced#texture',
+  },
+  'texture.gradientStrength': {
+    title: 'Z gradient strength',
+    body: 'Fades the texture away from its peak height. 0 keeps the same texture all the way up; 100 fades it to nothing at the far end.',
+    clip: true,
+    docs: 'advanced#gradient',
+  },
+  'texture.gradientPeak': {
+    title: 'Z gradient peak',
+    body: 'The height where the texture is strongest: 0 at the foot, 50 in the middle, 100 at the rim.',
+    clip: true,
+    docs: 'advanced#gradient',
+  },
+  'texture.pointsPerRev': {
+    title: 'Points per revolution',
+    body: 'How many points make up each lap of the wall. Fine textures need more (about 5 per wave) or they print jagged; more points make a larger file.',
+    clip: true,
+    docs: 'advanced#texture',
+  },
+  'attractor.angle': {
+    title: 'Around the vase',
+    body: 'Turns the attractor about the vase’s axis, so it can act on the back or the sides. 0° is the side facing you in the Profile view.',
+    clip: true,
+    docs: 'advanced#attractors',
+  },
+  'attractor.position': {
+    title: 'Exact position',
+    body: 'The point’s height and its distance from the axis, in mm, for placing it precisely instead of dragging.',
+    clip: true,
+    docs: 'advanced#attractors',
+  },
+
+  // Slice
+  'slice.mode': {
+    title: 'Toolpath mode',
+    body: 'Spiral prints the wall as one continuous climbing path, with no seam. Flat layers are coming later.',
+    docs: 'advanced#slicing',
+  },
+  'slice.firstLayer': {
+    title: 'First layer height',
+    body: 'The first layer is pressed thinner onto the bed so it sticks. Later layers stack the full layer height on top of it.',
+    docs: 'advanced#slicing',
+  },
+  'slice.feedrate': {
+    title: 'Feedrate',
+    body: 'How fast the nozzle moves while printing, in mm per minute. Slower gives the clay time to settle; faster saves time but can tear thin walls.',
+    docs: 'advanced#slicing',
+  },
+  'slice.k': {
+    title: 'Extrusion calibration (k)',
+    body: 'Converts wall length into extruder movement: E per mm = k × layer × nozzle × flow. 0.0175 is calibrated on the lab’s WASP 40100; change it only to calibrate a printer.',
+    docs: 'advanced#calibration',
+  },
+  'slice.calibrate': {
+    title: 'Calibrate from a print',
+    body: 'Had to change the flow % on the printer to get good walls? Enter that % and Mud Wire adjusts k, so your next file is right at 100%.',
+    docs: 'advanced#calibration',
+  },
+  'slice.travel': {
+    title: 'Travel feedrate',
+    body: 'How fast the nozzle moves when it is not printing, such as lifting between the base and the wall.',
+    docs: 'advanced#gcode',
+  },
+  'slice.origin': {
+    title: 'Origin',
+    body: 'Where the vase’s centre sits on the bed, in mm from the bed centre. Leave at 0 to print in the middle.',
+    docs: 'advanced#gcode',
+  },
+  'slice.gcode': {
+    title: 'Start and end G-code',
+    body: 'Lines written at the start and end of every file: units, homing and so on. Change them only if your printer needs something different; Reset restores the defaults.',
+    docs: 'advanced#gcode',
+  },
+  'slice.reset': {
+    title: 'Reset slicing settings',
+    body: 'Puts every slicing, base and G-code setting back to the defaults (8 mm nozzle). The form and texture are kept.',
+    docs: 'advanced#gcode',
+  },
+
+  // Base
+  'base.pattern': {
+    title: 'Base pattern',
+    body: 'Rings prints every base layer as rings growing out to the wall. Rings + lines alternates them with layers of back-and-forth lines, which bond the floor together.',
+    clip: true,
+    docs: 'advanced#base',
+  },
+  'base.flow': {
+    title: 'Base flow',
+    body: 'Extra flow on the base lines only, so the floor fuses solid. 1.0 printed well with the 8 mm nozzle.',
+    docs: 'advanced#base',
+  },
+  'base.margin': {
+    title: 'Extra past the wall',
+    body: 'How far an oversized base reaches past the wall, in mm. Wider grips the bed better but means more to trim.',
+    clip: true,
+    docs: 'advanced#base',
+  },
+  'base.lineWidth': {
+    title: 'Base line width',
+    body: 'The distance between base lines. It matches the nozzle when you pick one; smaller packs the lines tighter.',
+    clip: true,
+    docs: 'advanced#base',
+  },
+
+  // Review
+  'review.heatmap': {
+    title: 'Flow heatmap',
+    body: 'Colours the Toolpath and Preview views by flow compared with a normal wall bead: blue is less clay, green normal, red more.',
+    docs: 'advanced#review',
+  },
+  'review.modelSize': {
+    title: 'Model size',
+    body: 'Whether the DXF and STL downloads are at the printed (larger) size or the fired size. G-code is always the printed size.',
+    docs: 'advanced#review',
+  },
+  'review.dxf': {
+    title: 'Toolpath (DXF)',
+    body: 'The nozzle path as 3D lines, for CAD programs such as Rhino.',
+    docs: 'advanced#review',
+  },
+  'review.beadStl': {
+    title: 'Printed preview (STL)',
+    body: 'The simulated clay bead as a 3D model: the print as it will come off the bed, ribs and all.',
+    docs: 'advanced#review',
+  },
+  'review.modelStl': {
+    title: '3D model, solid (STL)',
+    body: 'The smooth designed form as a closed solid, for rendering or for other printers.',
+    docs: 'advanced#review',
+  },
+  'review.zip': {
+    title: 'Download everything',
+    body: 'One zip with the G-code, PDF report, DXF, both STLs and the session file.',
+    docs: 'advanced#review',
+  },
 } satisfies Record<string, HelpTopic>
 
 export type HelpId = keyof typeof HELP

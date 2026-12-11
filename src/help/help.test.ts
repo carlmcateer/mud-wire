@@ -26,7 +26,7 @@ describe('help topics', () => {
   })
 
   it('every <Clip> in the docs names a topic with a clip', () => {
-    for (const page of ['form', 'texture', 'slicing', 'base', 'review-and-export']) {
+    for (const page of ['form', 'texture', 'slicing', 'base', 'review-and-export', 'advanced']) {
       const md = readFileSync(new URL(`../../docs/${page}.md`, import.meta.url), 'utf8')
       for (const m of md.matchAll(/<Clip id="([^"]+)"/g)) expect((HELP as Record<string, { clip?: boolean }>)[m[1]]?.clip, m[1]).toBe(true)
     }

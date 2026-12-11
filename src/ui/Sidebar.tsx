@@ -73,7 +73,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </div>
       </Section>
 
-      <Section title="Form from" icon={<Shapes size={15} />}>
+      <Section title="Form from" icon={<Shapes size={15} />} help="start.revolve">
         <div className="space-y-1.5">
           <SourceCard
             active={design.source === 'revolve'}
@@ -88,6 +88,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             active={design.source === 'section'}
             icon={<Shapes size={15} />}
             title="Extruded section"
+            help="start.section"
             detail={design.section ? design.section.name : 'Upload an SVG or DXF outline'}
             hasFile={!!design.section}
             onSelect={() => (design.section ? useStore.getState().setSource('section') : pickFile(ACCEPT.section))}
@@ -100,6 +101,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             active={design.source === 'mesh'}
             icon={<Box size={15} />}
             title="Imported mesh"
+            help="start.mesh"
             detail={design.mesh ? `${design.mesh.name} · ${design.mesh.height.toFixed(0)} mm tall` : 'Upload an STL or STEP surface'}
             hasFile={!!design.mesh}
             onSelect={() => (design.mesh ? useStore.getState().setSource('mesh') : pickFile(ACCEPT.mesh))}
@@ -247,7 +249,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
               <NumberField label="Radius" unit="mm" value={sel.r} min={1} max={printer.diameter / 2} step={0.5} slider={false}
                 onChange={(v) => movePoint(selected!, { r: v })} />
               <Adv inUse={sel.w !== 1}>
-                <NumberField label="Weight" value={sel.w} min={0.1} max={5} step={0.1}
+                <NumberField label="Weight" help="form.weight" value={sel.w} min={0.1} max={5} step={0.1}
                   hint="Higher weight pulls the curve towards this point."
                   onChange={(v) => movePoint(selected!, { w: v })} />
               </Adv>
@@ -274,7 +276,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             ? 'Turns the form and texture as it rises; negative turns the other way. A round profile only shows twist through its texture.'
             : 'Turns the form and texture as it rises; negative turns the other way.'} />
         <Adv inUse={design.twist.easing !== 'linear'}>
-        <Row label="Build-up">
+        <Row label="Build-up" help="form.twistEasing">
           <Segmented size="sm" value={design.twist.easing} onChange={(v) => updateTwist({ easing: v })}
             options={[
               { value: 'linear', label: 'Even', title: 'The same turn per layer all the way up' },
@@ -296,7 +298,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             <button
               key={t.id}
               type="button"
-              {...helpHover(t.id === 'image' ? undefined : (`texture.${t.id}` as HelpId))}
+              {...helpHover(`texture.${t.id}` as HelpId)}
               onClick={() => {
                 if (t.id === tex.type) return
                 // Alternative starts from WASP's own defaults: 3 mm, 18 cells, flipping every 3 layers.
@@ -322,7 +324,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
               <>
                 <NumberField label="Flip every N layers" help="texture.everyN" value={tex.everyNLayers} min={1} max={30} step={1} onChange={(v) => updateTexture({ everyNLayers: Math.max(1, Math.round(v)) })} />
                 <Adv inUse={tex.startOffset !== texRef.startOffset}>
-                  <NumberField label="Start offset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
+                  <NumberField label="Start offset" help="texture.startOffset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
                 </Adv>
               </>
             )}
@@ -335,35 +337,35 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             )}
             {tex.type === 'image' && (
               <>
-                <Row label="Fit">
+                <Row label="Fit" help="texture.imageFit">
                   <Segmented size="sm" value={tex.imageFit} onChange={(v) => updateTexture({ imageFit: v })}
                     options={[{ value: 'wrap', label: 'Wrap', title: 'Stretch the picture once round the vase and over its height' }, { value: 'tile', label: 'Tile', title: 'Repeat tiles of a fixed width' }]} />
                 </Row>
                 {tex.imageFit === 'wrap' ? (
-                  <NumberField label="Scale" unit="%" value={tex.imageScale} min={10} max={400} step={1} onChange={(v) => updateTexture({ imageScale: v })}
+                  <NumberField label="Scale" help="texture.imageScale" unit="%" value={tex.imageScale} min={10} max={400} step={1} onChange={(v) => updateTexture({ imageScale: v })}
                     hint="100 % covers the whole vase once. Smaller repeats it (if Repeat is on)." />
                 ) : (
-                  <NumberField label="Tile width" unit="mm" value={tex.imageScale} min={10} max={400} step={1} onChange={(v) => updateTexture({ imageScale: v })}
+                  <NumberField label="Tile width" help="texture.imageScale" unit="mm" value={tex.imageScale} min={10} max={400} step={1} onChange={(v) => updateTexture({ imageScale: v })}
                     hint="Rounded so whole tiles fit round the widest part. Height follows the picture's proportions." />
                 )}
-                <NumberField label="Horizontal position" unit="%" value={tex.imageX} min={0} max={100} step={1} onChange={(v) => updateTexture({ imageX: v })} />
-                <NumberField label="Vertical position" unit="%" value={tex.imageY} min={0} max={100} step={1} onChange={(v) => updateTexture({ imageY: v })} />
-                <Check label="Repeat horizontally" checked={tex.imageRepeatX} onChange={(v) => updateTexture({ imageRepeatX: v })} />
-                <Check label="Repeat vertically" checked={tex.imageRepeatY} onChange={(v) => updateTexture({ imageRepeatY: v })} />
-                <Check label="Invert (white pushes out)" checked={tex.imageInvert} onChange={(v) => updateTexture({ imageInvert: v })} />
+                <NumberField label="Horizontal position" help="texture.imagePosition" unit="%" value={tex.imageX} min={0} max={100} step={1} onChange={(v) => updateTexture({ imageX: v })} />
+                <NumberField label="Vertical position" help="texture.imagePosition" unit="%" value={tex.imageY} min={0} max={100} step={1} onChange={(v) => updateTexture({ imageY: v })} />
+                <Check label="Repeat horizontally" help="texture.imageRepeat" checked={tex.imageRepeatX} onChange={(v) => updateTexture({ imageRepeatX: v })} />
+                <Check label="Repeat vertically" help="texture.imageRepeat" checked={tex.imageRepeatY} onChange={(v) => updateTexture({ imageRepeatY: v })} />
+                <Check label="Invert (white pushes out)" help="texture.imageInvert" checked={tex.imageInvert} onChange={(v) => updateTexture({ imageInvert: v })} />
               </>
             )}
             <Adv inUse={tex.gradientStrength !== texRef.gradientStrength}>
             <div className="mt-1 border-t border-line pt-2 text-xs font-medium">Z gradient</div>
-            <NumberField label="Strength" unit="%" value={tex.gradientStrength} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientStrength: v })}
+            <NumberField label="Strength" help="texture.gradientStrength" unit="%" value={tex.gradientStrength} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientStrength: v })}
               hint="0 = the same strength all the way up. Higher fades the texture away from the peak." />
-            <NumberField label="Peak" unit="%" value={tex.gradientPeak} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientPeak: v })}
+            <NumberField label="Peak" help="texture.gradientPeak" unit="%" value={tex.gradientPeak} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientPeak: v })}
               hint="Where the texture is strongest: 0 bottom, 50 middle, 100 top." />
             </Adv>
           </>
         )}
         <Adv inUse={print.pointsPerRev !== ref.pointsPerRev || pprWarning}>
-        <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })}
+        <NumberField label="Points per revolution" help="texture.pointsPerRev" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })}
           hint="Points around each lap of the wall. Fine textures need more (about 5 per wave)." />
         </Adv>
       </Section>
@@ -394,7 +396,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           </p>
         </div>
         <Adv>
-        <Row label="Toolpath">
+        <Row label="Toolpath" help="slice.mode">
           <Segmented
             size="sm"
             value={print.mode}
@@ -409,33 +411,33 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         <NumberField label="Layer height" help="slice.layerHeight" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
           hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
         <Adv inUse={print.firstLayerHeight !== ref.firstLayerHeight}>
-        <NumberField label="First layer height" unit="mm" value={print.firstLayerHeight} min={Math.max(0.3, Math.round(print.nozzle * 1) / 10)} max={Math.min(8, print.nozzle)} step={0.1}
+        <NumberField label="First layer height" help="slice.firstLayer" unit="mm" value={print.firstLayerHeight} min={Math.max(0.3, Math.round(print.nozzle * 1) / 10)} max={Math.min(8, print.nozzle)} step={0.1}
           onChange={(v) => updatePrint({ firstLayerHeight: v })}
           hint={`${Math.round((print.firstLayerHeight / print.nozzle) * 100)}% of nozzle diameter — pressed thinner onto the bed so it sticks. Later layers stack ${print.layerHeight} mm on it.`} />
         </Adv>
         <Adv inUse={print.feedrate !== ref.feedrate}>
-        <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
+        <NumberField label="Feedrate" help="slice.feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
         </Adv>
         <NumberField label="Flow" help="slice.flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
           hint={`${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(2)} E per mm of wall`} />
       </Section>
 
-      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} help="slice.k"
         advanced={{ inUse: print.extrusionK !== ref.extrusionK || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
           || print.startGcode !== DEFAULT_START_GCODE || print.endGcode !== DEFAULT_END_GCODE }}>
-        <NumberField label="Extrusion calibration (k)" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
+        <NumberField label="Extrusion calibration (k)" help="slice.k" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
           onChange={(v) => updatePrint({ extrusionK: v })}
           hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
         <CalibrateFromPrinter k={print.extrusionK} onApply={(k) => updatePrint({ extrusionK: k })} />
-        <NumberField label="Travel feedrate" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
+        <NumberField label="Travel feedrate" help="slice.travel" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
         <div className="grid grid-cols-2 gap-3">
-          <NumberField label="Origin X" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />
-          <NumberField label="Origin Y" unit="mm" value={print.originY} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originY: v })} />
+          <NumberField label="Origin X" help="slice.origin" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />
+          <NumberField label="Origin Y" help="slice.origin" unit="mm" value={print.originY} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originY: v })} />
         </div>
         <GcodeBox label="Start G-code" value={print.startGcode} onChange={(startGcode) => updatePrint({ startGcode })} onReset={() => updatePrint({ startGcode: DEFAULT_START_GCODE })} />
         <GcodeBox label="End G-code" value={print.endGcode} onChange={(endGcode) => updatePrint({ endGcode })} onReset={() => updatePrint({ endGcode: DEFAULT_END_GCODE })} />
-        <Button className="w-full" onClick={() => updatePrint(defaultPrint())}>
+        <Button className="w-full" onClick={() => updatePrint(defaultPrint())} help="slice.reset">
           <Ruler size={14} /> Reset slicing settings
         </Button>
       </Section>
@@ -448,11 +450,11 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         <NumberField label="Solid base layers" help="base.layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
           hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Rings tween from a centre circle out to the wall\'s shape and texture, joined by short bridges.'} />
         <Adv inUse={print.baseFlow !== ref.baseFlow}>
-        <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })}
+        <NumberField label="Base flow" help="base.flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })}
           hint="Extra flow on the base lines only. 1.0 printed well with the 8 mm nozzle." />
         </Adv>
         <Adv inUse={print.basePattern !== ref.basePattern}>
-        <Row label="Pattern">
+        <Row label="Pattern" help="base.pattern">
           <Segmented
             size="sm"
             value={print.basePattern}
@@ -477,7 +479,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </Row>
         {print.baseMode === 'oversized' ? (
           <Adv inUse={print.baseMargin !== ref.baseMargin}>
-          <NumberField label="Extra past the wall" unit="mm" value={print.baseMargin} min={0} max={60} step={1} disabled={print.baseLayers === 0}
+          <NumberField label="Extra past the wall" help="base.margin" unit="mm" value={print.baseMargin} min={0} max={60} step={1} disabled={print.baseLayers === 0}
             onChange={(v) => updatePrint({ baseMargin: v })} hint="Trim back to the wall line while the clay is leather-hard." />
           </Adv>
         ) : (
@@ -485,8 +487,8 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         )}
       </Section>
 
-      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} advanced={{ inUse: print.baseSpacing !== ref.baseSpacing }}>
-        <NumberField label="Line width" unit="mm" value={print.baseSpacing} min={1} max={20} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })}
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} help="base.lineWidth" advanced={{ inUse: print.baseSpacing !== ref.baseSpacing }}>
+        <NumberField label="Line width" help="base.lineWidth" unit="mm" value={print.baseSpacing} min={1} max={20} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })}
           hint={`Distance between base lines. Set to the nozzle (${print.nozzle} mm) when you pick a nozzle.`} />
       </Section>
 
@@ -588,8 +590,8 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
           </div>
         )}
       </Section>
-      <Section title="Inspect" icon={<Flame size={15} />} advanced={{ inUse: heat }}>
-        <Button className="w-full" variant={heat ? 'primary' : undefined} onClick={() => setHeat(!heat)}>
+      <Section title="Inspect" icon={<Flame size={15} />} help="review.heatmap" advanced={{ inUse: heat }}>
+        <Button className="w-full" variant={heat ? 'primary' : undefined} onClick={() => setHeat(!heat)} help="review.heatmap">
           <Flame size={14} /> {heat ? 'Hide flow heatmap' : 'Show flow heatmap'}
         </Button>
         <p className="text-[11px] leading-snug text-muted">
@@ -598,7 +600,7 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
       </Section>
       <Section title="Download" icon={<Download size={15} />} help="review.gcode">
         <Adv>
-        <Row label="Model size">
+        <Row label="Model size" help="review.modelSize">
           <Segmented size="sm" value={size} onChange={setSize}
             options={[
               { value: 'printed', label: 'Printed', title: 'Shrinkage-adjusted: the size the printer lays down' },
@@ -611,13 +613,13 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
         </Adv>
         <DL id="gcode" what="G-code" icon={<FileDown size={14} />} label="G-code" fn={exportGcode} help="review.gcode" />
         <Adv>
-        <DL id="dxf" what="DXF" icon={<Route size={14} />} label="Toolpath (DXF)" fn={() => downloadToolpathDxf(size)} />
-        <DL id="bead" what="STL" icon={<Cylinder size={14} />} label="Printed preview (STL)" fn={() => downloadPreviewStl(size)} />
-        <DL id="model" what="STL" icon={<Box size={14} />} label="3D model, solid (STL)" fn={() => downloadModelStl(size)} />
+        <DL id="dxf" what="DXF" icon={<Route size={14} />} label="Toolpath (DXF)" fn={() => downloadToolpathDxf(size)} help="review.dxf" />
+        <DL id="bead" what="STL" icon={<Cylinder size={14} />} label="Printed preview (STL)" fn={() => downloadPreviewStl(size)} help="review.beadStl" />
+        <DL id="model" what="STL" icon={<Box size={14} />} label="3D model, solid (STL)" fn={() => downloadModelStl(size)} help="review.modelStl" />
         </Adv>
         <DL id="pdf" what="report" icon={<FileText size={14} />} label="PDF report" fn={downloadPdf} help="review.pdf" />
         <Adv>
-        <Button className="w-full" variant="primary" disabled={working !== null || tp.count < 2} onClick={run('all', 'download pack', () => downloadAll(size))}>
+        <Button className="w-full" variant="primary" disabled={working !== null || tp.count < 2} onClick={run('all', 'download pack', () => downloadAll(size))} help="review.zip">
           {working === 'all' ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} Download everything (.zip)
         </Button>
         <p className="text-[11px] leading-snug text-muted">The zip has the G-code, PDF report, DXF, both STLs and the session file.</p>
@@ -641,7 +643,7 @@ function CalibrateFromPrinter({ k, onApply }: { k: number; onApply: (k: number) 
   const valid = Number.isFinite(v) && v >= 10 && v <= 300 && v !== 100
   return (
     <div className="rounded-lg border border-line bg-panel-2/60 p-3">
-      <div className="mb-1.5 text-xs font-semibold">Calibrate from a print</div>
+      <HelpTip id="slice.calibrate" className="mb-1.5"><span className="text-xs font-semibold">Calibrate from a print</span></HelpTip>
       <p className="mb-2 text-[11px] leading-snug text-muted">Had to change the flow on the printer to get good walls? Enter the % you used.</p>
       <div className="flex items-center gap-2">
         <div className="flex items-center rounded-md border border-line bg-panel focus-within:border-accent">
@@ -724,7 +726,7 @@ function GcodeBox({ label, value, onChange, onReset }: { label: string; value: s
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs text-muted">{label}</span>
+        <HelpTip id="slice.gcode"><span className="text-xs text-muted">{label}</span></HelpTip>
         <button type="button" onClick={onReset} className="text-[11px] text-muted underline hover:text-fg">
           Reset
         </button>
@@ -768,7 +770,7 @@ function TextureImagePicker() {
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-dashed border-line text-[10px] text-muted">none</div>
       )}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-xs">{image ? image.name : 'No picture yet'}</div>
+        <HelpTip id="texture.image" className="max-w-full"><span className="truncate text-xs">{image ? image.name : 'No picture yet'}</span></HelpTip>
         <div className="text-[11px] text-muted">PNG, JPG or BMP. Black = full amplitude, white = none.</div>
         <div className="mt-1 flex gap-1.5">
           <Button onClick={choose}><Upload size={13} /> {image ? 'Replace' : 'Choose image'}</Button>

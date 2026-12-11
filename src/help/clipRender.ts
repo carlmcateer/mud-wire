@@ -46,6 +46,8 @@ export interface ClipSpec {
   camera?: CameraSpec
   /** Preview views: scale the bead width by the flow, to show flow changing the wall. */
   beadByFlow?: boolean
+  /** Toolpath views: only show moves up to this height, mm (to see the base on its own). */
+  maxZ?: number
   /** Profile view: the index of the control point to highlight. */
   highlight?: number
 }
@@ -135,7 +137,7 @@ function buildForm(p: Project, columnMajor = false): Built {
   }
 }
 
-function buildToolpath(p: Project): Built {
+function buildToolpath(p: Project, maxZ = Infinity): Built {
   const s = makeSurface(p)
   const tp = generateToolpath(p, s)
   const H = s.height
@@ -146,7 +148,7 @@ function buildToolpath(p: Project): Built {
   const baseCol = new THREE.Color('#60a5fa')
   const c = new THREE.Color()
   for (let i = 1; i < tp.count; i++) {
-    if (tp.kind[i] === MoveKind.Travel) continue
+    if (tp.kind[i] === MoveKind.Travel || tp.pos[i * 3 + 2] > maxZ) continue
     for (const j of [i - 1, i]) {
       pts.push(tp.pos[j * 3] - p.print.originX, tp.pos[j * 3 + 2], -(tp.pos[j * 3 + 1] - p.print.originY))
       if (tp.kind[i] === MoveKind.Base) c.copy(baseCol)
@@ -202,7 +204,7 @@ function buildPreview(p: Project, byFlow: boolean): Built {
 
 function build(view: ClipView, p: Project, spec: ClipSpec): Built {
   if (view === 'revolve') return buildForm(p, true)
-  if (view === 'toolpath' || view === 'draw') return buildToolpath(p)
+  if (view === 'toolpath' || view === 'draw') return buildToolpath(p, spec.maxZ)
   if (view === 'preview') return buildPreview(p, !!spec.beadByFlow)
   return buildForm(p)
 }
