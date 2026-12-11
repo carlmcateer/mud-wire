@@ -2,6 +2,32 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import type { Plugin } from 'vite'
+
+/** Dev only: clips.html posts each rendered help clip here, and it is saved to public/help/clips/. */
+function saveHelpClips(): Plugin {
+  return {
+    name: 'save-help-clips',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__clips/', (req, res) => {
+        const name = decodeURIComponent((req.url ?? '').replace(/^\//, ''))
+        if (req.method !== 'POST' || !/^[\w.-]+\.(mp4|jpg)$/.test(name)) {
+          res.statusCode = 400
+          return res.end()
+        }
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', () => {
+          mkdirSync('public/help/clips', { recursive: true })
+          writeFileSync(`public/help/clips/${name}`, Buffer.concat(chunks))
+          res.end('ok')
+        })
+      })
+    },
+  }
+}
 
 // BASE_PATH is set by the GitHub Pages workflow (e.g. /mud_wire/). Locally it is "/".
 // Shown in the About card: the date this build was made.
@@ -11,6 +37,7 @@ export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE) },
   plugins: [
+    saveHelpClips(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -31,6 +58,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm}'],
+        // The docs site lives at docs/ on the same origin: keep the app's service worker off it.
+        globIgnores: ['docs/**', 'help/**'],
+        navigateFallbackDenylist: [/\/docs(\/|$)/],
         // The STEP importer (OpenCascade WASM) is ~7.6 MB; cache it so STEP import works offline.
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
       },

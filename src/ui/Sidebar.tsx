@@ -14,6 +14,8 @@ import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, ComingSoon, NumberField, Row, Section, Segmented, useAdvanced } from './controls'
 import { AttractorsPanel } from './AttractorsPanel'
+import { HelpInfo, HelpTip, helpHover } from './HelpCard'
+import type { HelpId } from '../help/topics'
 import { VideoPanel } from './VideoPanel'
 import type { ExportSize } from '../io/exports'
 import { downloadAll, downloadModelStl, downloadPdf, downloadPreviewStl, downloadToolpathDxf, exportGcode } from './downloads'
@@ -60,7 +62,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
       {tab === 'start' && (
         <>
-      <Section title="Session" icon={<Save size={15} />}>
+      <Section title="Session" icon={<Save size={15} />} help="start.session">
         <div className="grid grid-cols-2 gap-1.5">
           <Button onClick={saveSession} title="Save session (.mudwire)">
             <Save size={14} /> Save
@@ -77,6 +79,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             active={design.source === 'revolve'}
             icon={<RotateCw size={15} />}
             title="Revolved profile"
+            help="start.revolve"
             detail="Edit the curve in the Profile view"
             onSelect={() => useStore.getState().setSource('revolve')}
           />
@@ -108,7 +111,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </div>
       </Section>
 
-      <Section title="Printer" icon={<Printer size={15} />}>
+      <Section title="Printer" icon={<Printer size={15} />} help="start.printer">
         <select
           value={design.printerId}
           onChange={(e) => updateDesign({ printerId: e.target.value })}
@@ -129,9 +132,10 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       )}
       {tab === 'form' && (
         <>
-      <Section title="Size" icon={<Ruler size={15} />}>
+      <Section title="Size" icon={<Ruler size={15} />} help="form.height">
         <NumberField
           label="Height"
+          help="form.height"
           unit="mm"
           value={Math.round(fired.h)}
           min={20}
@@ -144,7 +148,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           type="button"
           onClick={() => setAspectLock(!aspectLock)}
           aria-pressed={aspectLock}
-          title={aspectLock ? 'Height and diameter scale together' : 'Height and diameter change independently'}
+          {...helpHover('form.lock')}
           className={`-my-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] ${aspectLock ? 'text-accent' : 'text-muted hover:text-fg'}`}
         >
           {aspectLock ? <Link size={13} /> : <Unlink size={13} />}
@@ -152,6 +156,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </button>
         <NumberField
           label="Max diameter"
+          help="form.diameter"
           unit="mm"
           value={Math.round(fired.d)}
           min={20}
@@ -162,6 +167,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         />
         <NumberField
           label="Shrinkage compensation"
+          help="form.shrinkage"
           unit="%"
           value={design.shrinkage}
           min={0}
@@ -184,7 +190,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           </p>
         )}
         <div>
-          <div className="mb-1.5 text-xs text-muted">Start from a preset</div>
+          <HelpTip id="form.presets" className="mb-1.5"><span className="text-xs text-muted">Start from a preset</span></HelpTip>
           <div className="flex flex-wrap gap-1.5">
             {PRESETS.map((p) => (
               <button
@@ -200,9 +206,11 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </div>
         <div className="rounded-lg border border-line bg-panel-2/60 p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-semibold">
-              {sel ? `Control point ${selected! + 1} of ${pts.length}` : `${pts.length} control points`}
-            </span>
+            <HelpTip id="form.points">
+              <span className="text-xs font-semibold">
+                {sel ? `Control point ${selected! + 1} of ${pts.length}` : `${pts.length} control points`}
+              </span>
+            </HelpTip>
             <div className="flex gap-1">
               <Button
                 variant="ghost"
@@ -259,8 +267,8 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         </Adv>
       </Section>
 
-      <Section title="Twist" icon={<RotateCw size={15} />}>
-        <NumberField label="Total twist" unit="°" value={design.twist.degrees} min={-360} max={360} step={5}
+      <Section title="Twist" icon={<RotateCw size={15} />} help="form.twist">
+        <NumberField label="Total twist" help="form.twist" unit="°" value={design.twist.degrees} min={-360} max={360} step={5}
           onChange={(v) => updateTwist({ degrees: v })}
           hint={design.source === 'revolve'
             ? 'Turns the form and texture as it rises; negative turns the other way. A round profile only shows twist through its texture.'
@@ -282,12 +290,13 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       )}
       {tab === 'texture' && (
         <>
-      <Section title="Surface texture" icon={<Waves size={15} />}>
+      <Section title="Surface texture" icon={<Waves size={15} />} help="texture.waves">
         <div className="grid grid-cols-2 gap-1.5">
           {TEXTURES.filter((t) => advanced || t.id !== 'image' || tex.type === 'image').map((t) => (
             <button
               key={t.id}
               type="button"
+              {...helpHover(t.id === 'image' ? undefined : (`texture.${t.id}` as HelpId))}
               onClick={() => {
                 if (t.id === tex.type) return
                 // Alternative starts from WASP's own defaults: 3 mm, 18 cells, flipping every 3 layers.
@@ -305,13 +314,13 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           <>
             <p className="text-[11px] leading-snug text-muted">{TEXTURES.find((t) => t.id === tex.type)?.description}</p>
             {tex.type === 'image' && <TextureImagePicker />}
-            <NumberField label="Amplitude" unit="mm" value={tex.amplitude} min={0} max={20} step={0.1} onChange={(v) => updateTexture({ amplitude: v })} />
+            <NumberField label="Amplitude" help="texture.amplitude" unit="mm" value={tex.amplitude} min={0} max={20} step={0.1} onChange={(v) => updateTexture({ amplitude: v })} />
             {(tex.type === 'waves' || tex.type === 'verticalWaves' || tex.type === 'alternative') && (
-              <NumberField label={tex.type === 'alternative' ? 'Cells around' : 'Waves around'} value={tex.count} min={1} max={80} step={1} onChange={(v) => updateTexture({ count: Math.round(v) })} />
+              <NumberField label={tex.type === 'alternative' ? 'Cells around' : 'Waves around'} help="texture.count" value={tex.count} min={1} max={80} step={1} onChange={(v) => updateTexture({ count: Math.round(v) })} />
             )}
             {(tex.type === 'verticalWaves' || tex.type === 'alternative') && (
               <>
-                <NumberField label="Flip every N layers" value={tex.everyNLayers} min={1} max={30} step={1} onChange={(v) => updateTexture({ everyNLayers: Math.max(1, Math.round(v)) })} />
+                <NumberField label="Flip every N layers" help="texture.everyN" value={tex.everyNLayers} min={1} max={30} step={1} onChange={(v) => updateTexture({ everyNLayers: Math.max(1, Math.round(v)) })} />
                 <Adv inUse={tex.startOffset !== texRef.startOffset}>
                   <NumberField label="Start offset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
                 </Adv>
@@ -319,9 +328,9 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             )}
             {tex.type === 'bubbles' && (
               <>
-                <NumberField label="Bubble width" unit="mm" value={tex.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleWidth: v })}
+                <NumberField label="Bubble width" help="texture.bubbleSize" unit="mm" value={tex.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleWidth: v })}
                   hint="Rounded so a whole number of bubbles fits round the widest part of the vase." />
-                <NumberField label="Bubble height" unit="mm" value={tex.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleHeight: v })} />
+                <NumberField label="Bubble height" help="texture.bubbleSize" unit="mm" value={tex.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleHeight: v })} />
               </>
             )}
             {tex.type === 'image' && (
@@ -364,9 +373,9 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       )}
       {tab === 'wall' && (
         <>
-      <Section title="Slicing" icon={<Layers size={15} />}>
+      <Section title="Slicing" icon={<Layers size={15} />} help="slice.nozzle">
         <div>
-          <div className="mb-1 text-xs text-muted">Nozzle</div>
+          <HelpTip id="slice.nozzle" className="mb-1"><span className="text-xs text-muted">Nozzle</span></HelpTip>
           <select
             value={print.nozzle}
             onChange={(e) => updatePrint(nozzlePreset(Number(e.target.value)))}
@@ -397,7 +406,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           />
         </Row>
         </Adv>
-        <NumberField label="Layer height" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
+        <NumberField label="Layer height" help="slice.layerHeight" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
           hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
         <Adv inUse={print.firstLayerHeight !== ref.firstLayerHeight}>
         <NumberField label="First layer height" unit="mm" value={print.firstLayerHeight} min={Math.max(0.3, Math.round(print.nozzle * 1) / 10)} max={Math.min(8, print.nozzle)} step={0.1}
@@ -408,7 +417,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
         </Adv>
-        <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
+        <NumberField label="Flow" help="slice.flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
           hint={`${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(2)} E per mm of wall`} />
       </Section>
 
@@ -435,8 +444,8 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       )}
       {tab === 'base' && (
         <>
-      <Section title="Base" icon={<CircleDot size={15} />}>
-        <NumberField label="Solid base layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
+      <Section title="Base" icon={<CircleDot size={15} />} help="base.layers">
+        <NumberField label="Solid base layers" help="base.layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
           hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Rings tween from a centre circle out to the wall\'s shape and texture, joined by short bridges.'} />
         <Adv inUse={print.baseFlow !== ref.baseFlow}>
         <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })}
@@ -455,7 +464,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           />
         </Row>
         </Adv>
-        <Row label="Base size">
+        <Row label="Base size" help="base.size">
           <Segmented
             size="sm"
             value={print.baseMode}
@@ -550,14 +559,14 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
       setWorking(null)
     }
   }
-  const DL = ({ id, what, icon, label, fn }: { id: string; what: string; icon: ReactNode; label: string; fn: () => unknown }) => (
-    <Button className="w-full justify-start" disabled={working !== null || tp.count < 2} onClick={run(id, what, fn)}>
+  const DL = ({ id, what, icon, label, fn, help }: { id: string; what: string; icon: ReactNode; label: string; fn: () => unknown; help?: HelpId }) => (
+    <Button className="w-full justify-start" disabled={working !== null || tp.count < 2} onClick={run(id, what, fn)} help={help}>
       {working === id ? <Loader2 size={14} className="animate-spin" /> : icon} {label}
     </Button>
   )
   return (
     <>
-      <Section title="Summary" icon={<ClipboardCheck size={15} />}>
+      <Section title="Summary" icon={<ClipboardCheck size={15} />} help="review.summary">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
           {rows.map(([k, v, strong]) => (
             <div key={k} className="contents">
@@ -587,7 +596,7 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
           Colours the Toolpath and Preview views by flow compared with a normal wall bead: blue is less clay, green normal, red more. Shows the base flow, the thin first layer and the wall's start ramp and rim taper.
         </p>
       </Section>
-      <Section title="Download" icon={<Download size={15} />}>
+      <Section title="Download" icon={<Download size={15} />} help="review.gcode">
         <Adv>
         <Row label="Model size">
           <Segmented size="sm" value={size} onChange={setSize}
@@ -600,13 +609,13 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
           {size === 'printed' ? `DXF and STLs at the printed size (${project.design.shrinkage}% larger allowance). G-code is always printed size.` : `DXF and STLs at the fired size (× ${fired} of printed). G-code is always printed size.`}
         </p>
         </Adv>
-        <DL id="gcode" what="G-code" icon={<FileDown size={14} />} label="G-code" fn={exportGcode} />
+        <DL id="gcode" what="G-code" icon={<FileDown size={14} />} label="G-code" fn={exportGcode} help="review.gcode" />
         <Adv>
         <DL id="dxf" what="DXF" icon={<Route size={14} />} label="Toolpath (DXF)" fn={() => downloadToolpathDxf(size)} />
         <DL id="bead" what="STL" icon={<Cylinder size={14} />} label="Printed preview (STL)" fn={() => downloadPreviewStl(size)} />
         <DL id="model" what="STL" icon={<Box size={14} />} label="3D model, solid (STL)" fn={() => downloadModelStl(size)} />
         </Adv>
-        <DL id="pdf" what="report" icon={<FileText size={14} />} label="PDF report" fn={downloadPdf} />
+        <DL id="pdf" what="report" icon={<FileText size={14} />} label="PDF report" fn={downloadPdf} help="review.pdf" />
         <Adv>
         <Button className="w-full" variant="primary" disabled={working !== null || tp.count < 2} onClick={run('all', 'download pack', () => downloadAll(size))}>
           {working === 'all' ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} Download everything (.zip)
@@ -614,8 +623,8 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
         <p className="text-[11px] leading-snug text-muted">The zip has the G-code, PDF report, DXF, both STLs and the session file.</p>
         </Adv>
       </Section>
-      <Section title="Present" icon={<Clapperboard size={15} />}>
-        <Button className="w-full" variant={showcase ? 'primary' : undefined} onClick={() => setShowcase(!showcase)}>
+      <Section title="Present" icon={<Clapperboard size={15} />} help="review.showcase">
+        <Button className="w-full" variant={showcase ? 'primary' : undefined} onClick={() => setShowcase(!showcase)} help="review.showcase">
           <Clapperboard size={14} /> {showcase ? 'Stop showcase' : 'Play showcase'}
         </Button>
         <p className="text-[11px] leading-snug text-muted">A slow turntable: the profile, the form growing its texture and twist, the toolpath and the printed preview. Press Esc or click to stop.</p>
@@ -671,8 +680,10 @@ function SourceCard({
   onSelect,
   onUpload,
   onRemove,
+  help,
 }: {
   active: boolean
+  help?: HelpId
   icon: ReactNode
   title: string
   detail: string
@@ -687,13 +698,14 @@ function SourceCard({
         active ? 'border-accent bg-accent-soft' : 'border-line hover:border-muted'
       }`}
     >
-      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-2.5 text-left" {...helpHover(help)}>
         <span className={active ? 'text-accent' : 'text-muted'}>{icon}</span>
         <span className="min-w-0">
           <span className={`block text-xs font-semibold ${active ? 'text-accent' : ''}`}>{title}</span>
           <span className="block truncate text-[11px] text-muted">{detail}</span>
         </span>
       </button>
+      {help && <HelpInfo id={help} />}
       {onUpload && (
         <button type="button" title={hasFile ? 'Replace file' : 'Upload file'} onClick={onUpload} className="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-fg">
           <Upload size={14} />

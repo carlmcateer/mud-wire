@@ -1,14 +1,17 @@
 {
   "name": "mud-wire",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p . && vite build",
+    "build": "tsc -p . && vite build && vitepress build docs",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "clips": "echo \"With npm run dev running, open http://127.0.0.1:5173/clips.html to render the help clips into public/help/clips/\""
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -35,6 +38,7 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vite-plugin-pwa": "^2.0.0",
+    "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
   }
 }

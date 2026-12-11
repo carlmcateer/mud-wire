@@ -44,6 +44,9 @@ interface State {
   /** Simple hides the expert controls (they keep their values). */
   uiMode: UiMode
   setUiMode: (m: UiMode) => void
+  /** Hover cards (and ⓘ buttons on touch screens) that explain each control. */
+  helpTips: boolean
+  setHelpTips: (on: boolean) => void
   selected: number | null
   /** Id of the texture attractor being edited (not persisted). */
   selectedAttractor: string | null
@@ -132,6 +135,8 @@ export const useStore = create<State>()(
       theme: 'system',
       uiMode: 'simple',
       setUiMode: (uiMode) => set({ uiMode }),
+      helpTips: true,
+      setHelpTips: (helpTips) => set({ helpTips }),
       selected: null,
       selectedAttractor: null,
       pendingMesh: null,
@@ -238,12 +243,12 @@ export const useStore = create<State>()(
       name: 'mud-wire-v1',
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, uiMode: s.uiMode }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, uiMode: s.uiMode, helpTips: s.helpTips }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
-        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, uiMode: resolveUiMode(persisted), project: normalizeProject(p.project) }
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, project: normalizeProject(p.project) }
       },
     },
   ),

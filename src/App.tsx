@@ -5,6 +5,7 @@ import { makeSurface } from './core/surface'
 import { exportGcode } from './ui/downloads'
 import { useStore } from './state/store'
 import { Sidebar } from './ui/Sidebar'
+import { HelpLayer } from './ui/HelpCard'
 import { TopBar } from './ui/TopBar'
 import { ProfileEditor } from './ui/ProfileEditor'
 import { Vase3D } from './ui/Vase3D'
@@ -31,6 +32,7 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <TopBar onExport={exportGcode} canExport={tp.count > 1} />
+      <HelpLayer />
       {/* Phones: the viewport on top and the settings below it; wider screens: settings on the left. */}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <Sidebar tp={tp} />

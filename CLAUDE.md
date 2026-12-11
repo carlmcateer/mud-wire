@@ -12,7 +12,8 @@ npm test                             # vitest run (all tests)
 npx vitest run src/core/core.test.ts # one file
 npx vitest run -t "shelf"            # tests whose name matches
 npm run typecheck                    # tsc -p .
-npm run build                        # tsc + vite build → dist/
+npm run build                        # tsc + vite build + docs → dist/ (docs in dist/docs/)
+npm run docs:dev                     # docs site alone (VitePress)
 ```
 
 There is no linter. Before committing, run typecheck, the tests and the build.
@@ -55,6 +56,13 @@ The data flows in one direction:
 - Bed/print space is millimetres, with the bed centred and Z up.
 - three.js scenes map print (x, y, z) to (x, z, −y).
 - The Profile and 3D views show the fired size, with a faint ghost of the printed size.
+
+### Help cards and docs
+
+- **Help topics.** `src/help/topics.ts` (`HELP`) holds the text of every hover card. `HelpTip`, `helpHover` and `HelpInfo` live in `src/ui/HelpCard.tsx`; the shared controls take a `help` prop.
+- **Docs anchors.** Each topic's `docs` names a `page#anchor`; the anchor must be an explicit `{#anchor}` heading in `docs/<page>.md`. `src/help/help.test.ts` checks this, and that every clip file exists.
+- **Clips.** `public/help/clips/<id>.mp4` + `.jpg`, rendered by the dev-only page `clips.html` (`src/dev/clipsPage.tsx`, specs in `src/help/clipSpecs.ts`, renderer `src/help/clipRender.ts`). A dev-server plugin in `vite.config.ts` saves them. Re-render a clip when a change alters what it shows: `/clips.html?only=<id>&auto=1`.
+- **Docs site.** VitePress, in `docs/` (public, like the rest of the repo). `npm run build` builds it into `dist/docs` *after* `vite build`, which empties `dist`. The app's service worker skips `/docs` (`navigateFallbackDenylist`), so don't remove that.
 
 ## Domain rules (don't break these)
 

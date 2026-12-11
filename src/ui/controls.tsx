@@ -1,6 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useStore } from '../state/store'
+import type { HelpId } from '../help/topics'
+import { HelpInfo, HelpTip, helpHover } from './HelpCard'
 
 /** True in Advanced mode. */
 export function useAdvanced(): boolean {
@@ -52,9 +54,12 @@ export function Section({
   disabled,
   note,
   advanced,
+  help,
   children,
 }: {
   title: string
+  /** Help topic for the section header (hover the title; ⓘ on touch). */
+  help?: HelpId
   icon?: ReactNode
   defaultOpen?: boolean
   /** An expert section: hidden in Simple mode unless `{ inUse: true }`. */
@@ -70,16 +75,20 @@ export function Section({
   if (advanced && !isAdvanced && !inUse) return null
   return (
     <section className="border-b border-line">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left text-[13px] font-semibold tracking-tight hover:bg-panel-2/60"
-      >
-        <span className="text-muted">{icon}</span>
-        <span className={`flex-1 ${disabled ? 'text-muted' : ''}`}>{title}</span>
-        {advanced && !isAdvanced && <AdvancedTag />}
-        <ChevronDown size={15} className={`text-muted transition-transform ${open ? '' : '-rotate-90'}`} />
-      </button>
+      {/* The ⓘ can't sit inside the toggle button, so the header is the title button, the ⓘ, then the rest. */}
+      <div className="flex items-center text-[13px] font-semibold tracking-tight hover:bg-panel-2/60">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-2 py-3 pl-4 pr-1 text-left">
+          <span className="text-muted">{icon}</span>
+          <span className={disabled ? 'text-muted' : ''} {...helpHover(help)}>
+            {title}
+          </span>
+        </button>
+        {help && <HelpInfo id={help} />}
+        <button type="button" tabIndex={-1} aria-hidden onClick={() => setOpen(!open)} className="flex flex-1 items-center justify-end gap-2 self-stretch pr-4">
+          {advanced && !isAdvanced && <AdvancedTag />}
+          <ChevronDown size={15} className={`text-muted transition-transform ${open ? '' : '-rotate-90'}`} />
+        </button>
+      </div>
       {open && (
         <div className="px-4 pb-4">
           {note && <p className="mb-3 rounded-lg border border-line bg-panel-2 p-2.5 text-[11px] leading-snug text-muted">{note}</p>}
@@ -103,8 +112,10 @@ export function NumberField({
   hint,
   slider = true,
   disabled,
+  help,
 }: {
   label: string
+  help?: HelpId
   value: number
   onChange: (v: number) => void
   min: number
@@ -128,10 +139,13 @@ export function NumberField({
   }
   return (
     <div className={disabled ? 'pointer-events-none opacity-50' : ''}>
-      <div className="mb-1 flex items-baseline gap-2">
-        <label htmlFor={id} className="flex-1 text-xs text-muted">
-          {label}
-        </label>
+      <div className="mb-1 flex items-baseline gap-2" {...helpHover(help)}>
+        <span className="flex flex-1 items-center gap-1">
+          <label htmlFor={id} className="text-xs text-muted">
+            {label}
+          </label>
+          {help && <HelpInfo id={help} />}
+        </span>
         <div className="flex items-center rounded-md border border-line bg-panel-2 focus-within:border-accent">
           <input
             id={id}
@@ -172,7 +186,7 @@ export function Segmented<T extends string>({
 }: {
   value: T
   onChange: (v: T) => void
-  options: { value: T; label: ReactNode; disabled?: boolean; title?: string }[]
+  options: { value: T; label: ReactNode; disabled?: boolean; title?: string; help?: HelpId }[]
   size?: 'sm' | 'md'
 }) {
   return (
@@ -181,7 +195,8 @@ export function Segmented<T extends string>({
         <button
           key={o.value}
           type="button"
-          title={o.title}
+          title={o.help ? undefined : o.title}
+          {...helpHover(o.help)}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={`flex items-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -202,8 +217,11 @@ export function Button({
   title,
   disabled,
   className = '',
+  help,
 }: {
   children: ReactNode
+  /** Help topic: hovering opens its card (and the native title tooltip is dropped). */
+  help?: HelpId
   onClick?: () => void
   variant?: 'default' | 'primary' | 'ghost'
   title?: string
@@ -218,10 +236,11 @@ export function Button({
   return (
     <button
       type="button"
-      title={title}
+      title={help ? undefined : title}
       aria-label={title}
       disabled={disabled}
       onClick={onClick}
+      {...helpHover(help)}
       className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition disabled:opacity-40 ${styles} ${className}`}
     >
       {children}
@@ -229,10 +248,12 @@ export function Button({
   )
 }
 
-export function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Row({ label, children, help }: { label: string; children: ReactNode; help?: HelpId }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-xs text-muted">{label}</span>
+      <HelpTip id={help} className="text-xs text-muted">
+        <span className="text-xs text-muted">{label}</span>
+      </HelpTip>
       {children}
     </div>
   )

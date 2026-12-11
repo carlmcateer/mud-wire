@@ -2,13 +2,17 @@
 
 Design vases for clay printing and generate G-code for the WASP 40100 LDM — entirely in the browser, nothing uploaded.
 
-**Open the app: https://carlmcateer.github.io/mud-wire/**
+**Open the app: https://carlmcateer.github.io/mud-wire/** · **Read the docs: https://carlmcateer.github.io/mud-wire/docs/**
 
 ![Mud Wire: a bottle with 150° of twisted waves in the 3D view, next to the Form tab](docs/images/hero-twist.jpg)
 
 ## Features
 
 New visitors start in **Simple** mode, which shows only what a first vase needs: shape, size, texture, twist, attractors, nozzle, base and export. Switch to **Advanced** in the top bar to see every control. A hidden setting that has been changed from its default stays on screen, tagged *Advanced*, so nothing changes the print out of sight.
+
+**Help as you go:** hover over any control for a moment and a card explains it, with a short clip of the setting in
+action and a *Learn more* link into the [docs](https://carlmcateer.github.io/mud-wire/docs/). On phones, tap the ⓘ next
+to a setting. Cards can be switched off in the card or the About box.
 
 ### Shape the form
 
@@ -88,11 +92,8 @@ In Chrome/Edge you can click the *Install* icon in the address bar to get it as 
 
 ## Calibrating extrusion
 
-E per mm = `k × layer height × nozzle × flow`. The default k = 0.0175 comes from a test print on the lab's WASP 40100
-(8 mm nozzle, 3.5 mm layers → ≈0.49 E/mm). If you have to change the flow % on the printer to get good walls, enter that %
-in **Slice → Advanced → Calibrate from a print** and set the printer back to 100%. Use **Flow** for per-clay tweaks.
-
-G-code is in the lab's WASP 40100 dialect: `G21`/`G90`/`M83` (relative E), one `G1 F X Y Z E` per line, bed-centred.
+E per mm = `k × layer height × nozzle × flow`, with k = 0.0175 from a test print on the lab's WASP 40100. See
+[Advanced mode → Calibrating extrusion](https://carlmcateer.github.io/mud-wire/docs/advanced#calibration) in the docs.
 
 ## Development
 
@@ -101,8 +102,14 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # geometry, texture and G-code tests
 npm run typecheck
-npm run build      # static site in dist/
+npm run build      # app + docs, static site in dist/ (docs in dist/docs/)
+npm run docs:dev   # the docs site on its own, with live reload
 ```
+
+The docs are Markdown in `docs/`, built with [VitePress](https://vitepress.dev). The help cards' text is in
+`src/help/topics.ts`; each topic links to a `{#anchor}` heading in the docs (a test checks they exist). The clips in
+`public/help/clips/` are rendered from the app's own geometry: with `npm run dev` running, open `/clips.html` and press
+*Render all and save* (specs in `src/help/clipSpecs.ts`).
 
 Code layout: `src/core` (NURBS, outlines, surface, textures, toolpath, G-code — no UI), `src/import` (SVG, DXF,
 STL/STEP), `src/io` (sessions, exports, PDF report), `src/ui` (React views), `src/state` (zustand store),

@@ -32,6 +32,7 @@ export function AttractorsPanel({ height, maxR }: { height: number; maxR: number
     <Section
       title="Attractors"
       icon={<Crosshair size={15} />}
+      help="attractor.point"
       disabled={off}
       note={off ? 'Pick a texture first — attractors grow or fade it near them.' : undefined}
     >
@@ -40,10 +41,10 @@ export function AttractorsPanel({ height, maxR }: { height: number; maxR: number
         the line you draw, running straight through the vase.
       </p>
       <div className="flex gap-1.5">
-        <Button variant="ghost" className="flex-1 !py-1 text-xs" disabled={full} onClick={() => add('point')}>
+        <Button variant="ghost" className="flex-1 !py-1 text-xs" disabled={full} onClick={() => add('point')} help="attractor.point">
           <Plus size={13} /> Point
         </Button>
-        <Button variant="ghost" className="flex-1 !py-1 text-xs" disabled={full} onClick={() => add('plane')}>
+        <Button variant="ghost" className="flex-1 !py-1 text-xs" disabled={full} onClick={() => add('plane')} help="attractor.plane">
           <Minus size={13} /> Plane
         </Button>
       </div>
@@ -68,7 +69,7 @@ export function AttractorsPanel({ height, maxR }: { height: number; maxR: number
                 </button>
                 {isSel && (
                   <div className="space-y-3 border-t border-line px-2.5 pb-2.5 pt-2">
-                    <Row label="Effect">
+                    <Row label="Effect" help="attractor.effect">
                       <Segmented
                         size="sm"
                         value={a.effect}
@@ -79,9 +80,9 @@ export function AttractorsPanel({ height, maxR }: { height: number; maxR: number
                         ]}
                       />
                     </Row>
-                    <NumberField label="Reach" unit="mm" value={a.radius} min={2} max={400} step={1} onChange={(v) => updateAttractor(a.id, { radius: v })}
+                    <NumberField label="Reach" help="attractor.reach" unit="mm" value={a.radius} min={2} max={400} step={1} onChange={(v) => updateAttractor(a.id, { radius: v })}
                       hint="How far its influence spreads; it eases off smoothly to nothing at this distance." />
-                    <NumberField label="Strength" unit="%" value={a.strength} min={0} max={100} step={1} onChange={(v) => updateAttractor(a.id, { strength: v })} />
+                    <NumberField label="Strength" help="attractor.strength" unit="%" value={a.strength} min={0} max={100} step={1} onChange={(v) => updateAttractor(a.id, { strength: v })} />
                     <Adv inUse={a.angle !== 0}>
                     <NumberField label="Around the vase" unit="°" value={a.angle} min={-180} max={180} step={5} onChange={(v) => updateAttractor(a.id, { angle: v })}
                       hint="Turns the attractor about the vase axis. 0° is the side facing you in the Profile view." />
@@ -112,6 +113,7 @@ export function AttractorsPanel({ height, maxR }: { height: number; maxR: number
       {anyGrow && (
         <NumberField
           label="Away from grow attractors"
+          help="attractor.outside"
           unit="%"
           value={tex.attractorOutside}
           min={0}

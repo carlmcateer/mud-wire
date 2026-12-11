@@ -94,7 +94,7 @@ export function VideoPanel({ project, tp }: { project: Project; tp: Toolpath }) 
               <Download size={14} /> Download video
             </Button>
             {canShareFile && (
-              <Button className="w-full" onClick={share}>
+              <Button className="w-full" onClick={share} help="review.share">
                 <Share2 size={14} /> Share…
               </Button>
             )}
@@ -127,7 +127,7 @@ export function VideoPanel({ project, tp }: { project: Project; tp: Toolpath }) 
 
   return (
     <>
-      <Button className="w-full" disabled={tp.count < 2} onClick={make}>
+      <Button className="w-full" disabled={tp.count < 2} onClick={make} help="review.video">
         <Film size={14} /> Make video (9:16)
       </Button>
       <p className="text-[11px] leading-snug text-muted">

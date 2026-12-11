@@ -36,10 +36,10 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
           value={view}
           onChange={setView}
           options={[
-            { value: 'profile', label: <><Spline size={15} /> Profile</>, title: 'Profile' },
-            { value: '3d', label: <><Box size={15} /> 3D</>, title: '3D' },
-            { value: 'toolpath', label: <><Route size={15} /> Toolpath</>, title: 'Toolpath' },
-            { value: 'preview', label: <><Cylinder size={15} /> Preview</>, title: 'Preview' },
+            { value: 'profile', help: 'view.profile', label: <><Spline size={15} /> Profile</>, title: 'Profile' },
+            { value: '3d', help: 'view.3d', label: <><Box size={15} /> 3D</>, title: '3D' },
+            { value: 'toolpath', help: 'view.toolpath', label: <><Route size={15} /> Toolpath</>, title: 'Toolpath' },
+            { value: 'preview', help: 'view.preview', label: <><Cylinder size={15} /> Preview</>, title: 'Preview' },
           ]}
         />
       </div>
@@ -61,8 +61,8 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
             value={uiMode}
             onChange={setUiMode}
             options={[
-              { value: 'simple', label: 'Simple', title: 'Show the essential controls' },
-              { value: 'advanced', label: 'Advanced', title: 'Show every control' },
+              { value: 'simple', label: 'Simple', help: 'ui.mode' },
+              { value: 'advanced', label: 'Advanced', help: 'ui.mode' },
             ]}
           />
         </div>
@@ -80,7 +80,7 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
         <Button variant="ghost" title="About Mud Wire" onClick={() => setAbout(true)}>
           <Info size={16} />
         </Button>
-        <Button variant="primary" onClick={onExport} disabled={!canExport} className="ml-1">
+        <Button variant="primary" onClick={onExport} disabled={!canExport} className="ml-1" help="export.gcode">
           <Download size={15} /> <span className="hidden sm:inline">Export </span>G-code
         </Button>
       </div>
