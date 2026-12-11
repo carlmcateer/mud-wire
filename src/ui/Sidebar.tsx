@@ -80,6 +80,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             detail="Edit the curve in the Profile view"
             onSelect={() => useStore.getState().setSource('revolve')}
           />
+          <Adv inUse={design.source === 'section'}>
           <SourceCard
             active={design.source === 'section'}
             icon={<Shapes size={15} />}
@@ -90,6 +91,8 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             onUpload={() => pickFile(ACCEPT.section)}
             onRemove={() => useStore.getState().setSection(null)}
           />
+          </Adv>
+          <Adv inUse={design.source === 'mesh'}>
           <SourceCard
             active={design.source === 'mesh'}
             icon={<Box size={15} />}
@@ -100,6 +103,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             onUpload={() => pickFile(ACCEPT.mesh)}
             onRemove={() => useStore.getState().setMesh(null)}
           />
+          </Adv>
           <p className="pt-1 text-[11px] leading-snug text-muted">Tip: you can also drag files onto the window.</p>
         </div>
       </Section>
