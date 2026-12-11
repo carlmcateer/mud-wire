@@ -14,6 +14,7 @@ import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
 import { Button, Check, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
 import { AttractorsPanel } from './AttractorsPanel'
+import { VideoPanel } from './VideoPanel'
 import type { ExportSize } from '../io/exports'
 import { downloadAll, downloadModelStl, downloadPdf, downloadPreviewStl, downloadToolpathDxf, exportGcode } from './downloads'
 import { TEXTURE_IMAGE_ACCEPT, loadTextureImage, textureImageUrl } from '../io/textureImage'
@@ -576,7 +577,8 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
         <Button className="w-full" variant={showcase ? 'primary' : undefined} onClick={() => setShowcase(!showcase)}>
           <Clapperboard size={14} /> {showcase ? 'Stop showcase' : 'Play showcase'}
         </Button>
-        <p className="text-[11px] leading-snug text-muted">A slow turntable that fades from profile to 3D, toolpath and printed preview. Press Esc or click to stop.</p>
+        <p className="text-[11px] leading-snug text-muted">A slow turntable: the profile, the form growing its texture and twist, the toolpath and the printed preview. Press Esc or click to stop.</p>
+        <VideoPanel project={project} tp={tp} />
       </Section>
     </>
   )

@@ -25,6 +25,8 @@ export interface Surface {
   radius(theta: number, z: number): number
   /** The same without surface texture (smooth form), mm. */
   plain(theta: number, z: number): number
+  /** How far the form is turned at print height z, radians (0 without twist). */
+  twistAt(z: number): number
 }
 
 interface MeshGrid {
@@ -157,6 +159,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       },
       radius: (theta, z) => finish(meshLookup(g, theta - tw(z), z / scale), theta, z),
       plain: (theta, z) => smooth(meshLookup(g, theta - tw(z), z / scale)),
+      twistAt: tw,
     }
   }
 
@@ -178,6 +181,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       silhouette: (zd) => radiusAt(lut, zd),
       radius: (theta, z) => finish(radiusAt(lut, z / scale) * sectionRadius(radii, theta - tw(z)), theta, z),
       plain: (theta, z) => smooth(radiusAt(lut, z / scale) * sectionRadius(radii, theta - tw(z))),
+      twistAt: tw,
     }
   }
 
@@ -193,5 +197,6 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
     silhouette: (zd) => radiusAt(lut, zd),
     radius: (theta, z) => finish(radiusAt(lut, z / scale), theta, z),
     plain: (_theta, z) => smooth(radiusAt(lut, z / scale)),
+    twistAt: tw,
   }
 }

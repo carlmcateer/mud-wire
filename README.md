@@ -62,7 +62,11 @@ angle around the vase, and the 3D view shows where they sit.
 - **Preview** — the printed clay bead swept along the toolpath, with playback, and an optional **flow heatmap** that
   shows where the wall gets more or less clay than a normal bead.
 - **Review** — print summary, the nozzle needed and any warnings (overhangs, build volume, the WASP 40100 shelf above
-  450 mm), a turntable **showcase** animation, and a one-page **PDF report** to pin by the printer.
+  450 mm), and a one-page **PDF report** to pin by the printer.
+- **Showcase and social video** — a turntable that goes from the profile to the form growing its texture and twist, the
+  toolpath drawing itself and the printed preview. *Make video* renders it as a 1080 × 1920 MP4 for Reels, TikTok and
+  Shorts, watermarked with the batchsizezero logo and the project link, then *Share…* opens the phone's share sheet
+  (or posts the link to X, LinkedIn, Facebook or Bluesky).
 - **Downloads** — G-code, toolpath DXF, printed-bead STL, solid vase STL and the PDF, at printed or fired size, or a zip
   of everything with the session file.
 - **Sessions** — *Save* writes a `.mudwire` file with the design, every setting and any imported shape; *Open…* (or drag
@@ -109,4 +113,5 @@ STL/STEP), `src/io` (sessions, exports, PDF report), `src/ui` (React views), `sr
 3. Every push to `main` runs the tests and publishes to `https://<user>.github.io/<repo>/`.
 
 STEP import uses [occt-import-js](https://github.com/kovacsv/occt-import-js) (OpenCascade, LGPL-2.1), loaded unmodified as
-a separate WASM file only when a STEP file is opened. DXF parsing uses dxf-parser (MIT); PDF reports use jsPDF (MIT).
+a separate WASM file only when a STEP file is opened. DXF parsing uses dxf-parser (MIT); PDF reports use jsPDF (MIT); videos are encoded with
+[Mediabunny](https://mediabunny.dev) (MPL-2.0, unmodified, loaded only when a video is made).
