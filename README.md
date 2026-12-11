@@ -1,27 +1,74 @@
 # Mud Wire
 
-Design vases for clay printing and generate G-code for the WASP 40100 LDM — entirely in the browser.
+Design vases for clay printing and generate G-code for the WASP 40100 LDM — entirely in the browser, nothing uploaded.
 
-- **Profile** — edit a revolved NURBS curve (drag points, double-click to add, Delete to remove, weights).
-- **Textures** — Waves, Vertical waves, Bubbles, Alternative and Image (displacement from a picture), with a Z gradient.
-  **Attractors** (Texture tab) grow or fade the texture near points and planes you place in the Profile view; a plane is
-  the line you draw there, running straight through the vase.
-- **Twist** (Form tab) — turns the whole form and its texture as it rises: total degrees and how it builds up (even, in,
-  out, in-out). On a round profile it shows through the texture as spirals; sections and meshes twist in shape.
-- **Slicing** — continuous spiral wall, G-code in the lab's WASP 40100 dialect (M83 relative E, `G1 F X Y Z E`).
-- **Base** — concentric rings that tween from a centre circle out to the wall's shape and texture, joined by short bridges (no spiral tail gap).
-  *Oversized* (default) prints the base 20 mm past the wall to trim back while leather-hard; *Fitted* makes each base layer follow the profile.
-  *Rings + lines* alternates ring layers with back-and-forth line layers inside one perimeter.
-- **Views** — 2D profile and 3D (fired size, with a faint ghost of the larger printed size), toolpath with playback, and a
-  *Preview* of the printed clay bead. Light / dark / system theme.
-- **Nozzles** — one preset per nozzle (Slice general tab). Only 8 mm is test-printed so far; the others are scaled from it
-  and marked untested — edit `NOZZLE_PRESETS` in `src/core/defaults.ts` as the lab tests more.
-- **Review** — print summary and warnings, a turntable *showcase* animation, and a one-page **PDF report** (views, summary,
-  the nozzle needed) to pin by the printer.
-- **Sessions** — *Save* writes a `.mudwire` file with the design, every setting and any imported shape; *Open…* (or drag the file onto the window) picks up where you left off.
-- **Extruded section** — upload an SVG or DXF outline (top view). It is extruded vertically and the profile curve acts as the loft guide: at each height it sets the section's widest radius.
-- **Imported mesh** — upload an STL or STEP to skip the design tools. It is centred, stood on the bed (choose Z/Y up and units) and sliced into one outer wall; the Shape panel is paused while it's in use. Textures still apply.
-- Work also autosaves in the browser. Try the files in `samples/`.
+**Open the app: https://carlmcateer.github.io/mud-wire/**
+
+![Mud Wire: a bottle with 150° of twisted waves in the 3D view, next to the Form tab](docs/images/hero-twist.jpg)
+
+## Features
+
+### Shape the form
+
+- **Revolved profile** — drag the points of a NURBS curve in the Profile view (double-click to add, Delete to remove,
+  weights pull the curve). Start from presets: vase, cylinder, bowl, bottle, tulip.
+- **Extruded section** — upload an SVG or DXF outline (top view). The profile curve becomes the loft guide, setting the
+  section's widest radius at each height.
+- **Imported mesh** — upload an STL or STEP; it is centred, stood on the bed and sliced into one outer wall.
+- **Size and shrinkage** — Height and Max diameter are the *fired* size, with an optional proportion lock. Shrinkage
+  compensation scales the print up so it fires to that size; the Profile and 3D views show a faint ghost of the larger
+  printed size. Works for imported meshes too.
+
+### Twist
+
+<img src="docs/images/twist-section.jpg" alt="An imported flower-shaped section twisted 60° up its height" width="360" align="right">
+
+Turns the whole form and its texture as it rises (Form tab): total degrees, negative for the other way, and how it
+builds up — even, in, out or in-out. A round profile shows twist through its texture as spiral flutes; sections and
+meshes twist in shape. If the twist makes the wall slide out too fast for clay, the overhang warning says so.
+
+<br clear="right">
+
+### Textures and attractors
+
+Waves, Vertical waves, Bubbles, Alternative (WASP-style cells) and Image (displacement from a picture), with a Z gradient
+to fade the texture towards the top or bottom.
+
+**Attractors** (Texture tab) grow or fade the texture near them. Place **points**, or draw a line in the Profile view
+to make a **plane** that runs straight through the vase; drag the ends to tilt it. Each has a reach, a strength and an
+angle around the vase, and the 3D view shows where they sit.
+
+| Placing a plane and a point in the Profile view | The result: bubbles only along the plane and around the point |
+| --- | --- |
+| ![Profile view with a tilted plane attractor and a point attractor](docs/images/attractors-profile.jpg) | ![3D view: bubble texture in a diagonal band and a patch](docs/images/attractors-3d.jpg) |
+
+### Slicing and base
+
+- **Continuous spiral wall** — one unbroken path, with a thinner first layer (Slice tab) for good bed contact.
+- **Nozzle presets** — one per nozzle. Only 8 mm is test-printed so far; the others are scaled from it and marked
+  untested (edit `NOZZLE_PRESETS` in `src/core/defaults.ts` as the lab tests more).
+- **Base** — concentric rings that tween from a centre circle out to the wall's shape and texture, joined by short
+  bridges. *Rings + lines* alternates ring layers with back-and-forth line layers inside one perimeter. *Oversized*
+  (default) prints the base 20 mm past the wall to trim back when leather-hard; *Fitted* follows the profile.
+
+| Toolpath view, base in blue | First base layer: rings tweening out to the textured wall |
+| --- | --- |
+| ![Toolpath of a vase with alternating cell texture](docs/images/toolpath.jpg) | ![Close-up of the base rings](docs/images/base-rings.jpg) |
+
+### Preview, review and downloads
+
+![Preview of the printed clay bead with the Review tab's print summary](docs/images/preview-review.jpg)
+
+- **Preview** — the printed clay bead swept along the toolpath, with playback, and an optional **flow heatmap** that
+  shows where the wall gets more or less clay than a normal bead.
+- **Review** — print summary, the nozzle needed and any warnings (overhangs, build volume, the WASP 40100 shelf above
+  450 mm), a turntable **showcase** animation, and a one-page **PDF report** to pin by the printer.
+- **Downloads** — G-code, toolpath DXF, printed-bead STL, solid vase STL and the PDF, at printed or fired size, or a zip
+  of everything with the session file.
+- **Sessions** — *Save* writes a `.mudwire` file with the design, every setting and any imported shape; *Open…* (or drag
+  the file onto the window) picks up where you left off. Work also autosaves in the browser.
+
+Works on phones and tablets, in light or dark, and installs as an app that works offline. Try the files in `samples/`.
 
 ## For fablab members
 
@@ -30,22 +77,30 @@ Open the site link, design, press **Export G-code**, copy the `.gcode` file to t
 > **File names matter:** the WASP 40100 rejects G-code files whose names contain brackets, e.g. `vase (2).gcode`
 > ("WARNING there is a problem in file"). The app names exports like `vase_20261209_134502.gcode` so the browser never adds
 > ` (2)`; if you rename a file, stick to letters, numbers, `-` and `_`.
+
 In Chrome/Edge you can click the *Install* icon in the address bar to get it as an app that works offline.
 
 ## Calibrating extrusion
 
 E per mm = `k × layer height × nozzle × flow`. The default k = 0.0175 comes from a test print on the lab's WASP 40100
 (8 mm nozzle, 3.5 mm layers → ≈0.49 E/mm). If you have to change the flow % on the printer to get good walls, enter that %
-in **Advanced → Calibrate from a print** and set the printer back to 100%. Use **Flow** for per-clay tweaks.
+in **Slice → Advanced → Calibrate from a print** and set the printer back to 100%. Use **Flow** for per-clay tweaks.
+
+G-code is in the lab's WASP 40100 dialect: `G21`/`G90`/`M83` (relative E), one `G1 F X Y Z E` per line, bed-centred.
 
 ## Development
 
 ```sh
 npm install
-npm run dev      # http://localhost:5173
-npm test         # geometry + G-code tests
-npm run build    # static site in dist/
+npm run dev        # http://localhost:5173
+npm test           # geometry, texture and G-code tests
+npm run typecheck
+npm run build      # static site in dist/
 ```
+
+Code layout: `src/core` (NURBS, outlines, surface, textures, toolpath, G-code — no UI), `src/import` (SVG, DXF,
+STL/STEP), `src/io` (sessions, exports, PDF report), `src/ui` (React views), `src/state` (zustand store),
+`src/workers` (toolpath off the UI thread).
 
 ## Publishing (free)
 
@@ -53,6 +108,5 @@ npm run build    # static site in dist/
 2. In the repo: *Settings → Pages → Source: GitHub Actions*.
 3. Every push to `main` runs the tests and publishes to `https://<user>.github.io/<repo>/`.
 
-STEP import uses [occt-import-js](https://github.com/kovacsv/occt-import-js) (OpenCascade, LGPL-2.1), loaded unmodified as a separate WASM file only when a STEP file is opened. DXF parsing uses dxf-parser (MIT).
-
-Code layout: `src/core` (NURBS, outlines, surface, textures, toolpath, G-code — no UI), `src/import` (SVG, DXF, STL/STEP), `src/io` (session files), `src/ui` (React views), `src/state` (zustand store).
+STEP import uses [occt-import-js](https://github.com/kovacsv/occt-import-js) (OpenCascade, LGPL-2.1), loaded unmodified as
+a separate WASM file only when a STEP file is opened. DXF parsing uses dxf-parser (MIT); PDF reports use jsPDF (MIT).
