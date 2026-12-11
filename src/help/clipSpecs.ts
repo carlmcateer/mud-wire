@@ -296,16 +296,11 @@ export const CLIPS: ClipSpec[] = [
   // Base (a bowl, from above, so the floor shows)
   {
     id: 'base.layers',
-    view: 'toolpath',
+    view: 'preview',
     seconds: 5,
-    steps: [0, 1, 3, 5].map((n) =>
-      make((p) => {
-        p.design.points = preset('bowl')
-        p.print.baseLayers = n
-      }),
-    ),
-    camera: { el: 55, spin: 30, y: 0.2 },
-    caption: (p) => `${p.print.baseLayers} base layers`,
+    steps: [0, 1, 3, 5].map((n) => tulip((p) => (p.print.baseLayers = n))),
+    camera: { el: 12, spin: 35, y: 0.1, size: 150 },
+    caption: (p) => (p.print.baseLayers === 0 ? 'No base: open bottom' : `${p.print.baseLayers} base layer${p.print.baseLayers > 1 ? 's' : ''}`),
   },
   // Oversized vs fitted, as the printed bead: a tulip seen from low down, so the flange round the foot shows.
   {
