@@ -18,7 +18,7 @@ export function VideoPanel({ project, tp }: { project: Project; tp: Toolpath }) 
   const [job, setJob] = useState<Job>({ state: 'idle' })
   const abort = useRef<AbortController | null>(null)
   const name = project.design.name || 'Untitled vase'
-  const caption = `${name}: designed in Mud Wire for clay 3D printing · by batchsizezero.com`
+  const caption = `${name}, a clay 3D print made with Mud Wire by batchsizezero.com`
 
   // A new design makes the last video stale; free its memory.
   useEffect(() => {

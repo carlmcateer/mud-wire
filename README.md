@@ -65,7 +65,7 @@ angle around the vase, and the 3D view shows where they sit.
   450 mm), and a one-page **PDF report** to pin by the printer.
 - **Showcase and social video** — a turntable that goes from the profile to the form growing its texture and twist, the
   toolpath drawing itself and the printed preview. *Make video* renders it as a 1080 × 1920 MP4 for Reels, TikTok and
-  Shorts, watermarked with the batchsizezero logo and the project link, then *Share…* opens the phone's share sheet
+  Shorts, with a small "Made with Mud Wire by batchsizezero.com" credit and the project link, then *Share…* opens the phone's share sheet
   (or posts the link to X, LinkedIn, Facebook or Bluesky).
 - **Downloads** — G-code, toolpath DXF, printed-bead STL, solid vase STL and the PDF, at printed or fired size, or a zip
   of everything with the session file.

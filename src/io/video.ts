@@ -12,7 +12,7 @@ const FPS = 30
 const BG = '#0b0b0d'
 export const REPO_URL = 'github.com/carlmcateer/mud-wire'
 export const APP_URL = 'https://carlmcateer.github.io/mud-wire/'
-export const BYLINE = 'by batchsizezero.com'
+export const BYLINE = 'Made with Mud Wire by batchsizezero.com'
 
 /** The batchsizezero logo, its navy recoloured to near-white so it reads on the dark video. */
 async function loadLogo(): Promise<HTMLImageElement | null> {
@@ -45,20 +45,21 @@ function drawWatermark(ctx: CanvasRenderingContext2D, name: string, stage: strin
   ctx.font = `500 30px ${font}`
   ctx.fillText(stage, 72, 120)
 
-  const size = 112
-  const x0 = 72
-  const yBase = H - 150
-  if (logo) ctx.drawImage(logo, x0, yBase - size + 22, size, size)
-  const tx = logo ? x0 + size + 36 : x0
+  // The design's name, then a small credit for the tool (not the design) and the repo link.
+  const size = 76
+  const x0 = 64
+  const yBase = H - 120
+  if (logo) ctx.drawImage(logo, x0, yBase - size + 16, size, size)
+  const tx = logo ? x0 + size + 26 : x0
   ctx.fillStyle = '#f5f5f4'
-  ctx.font = `600 46px ${font}`
-  ctx.fillText(name, tx, yBase - 44, W - tx - 60)
+  ctx.font = `600 34px ${font}`
+  ctx.fillText(name, tx, yBase - 34, W - tx - 60)
   ctx.fillStyle = '#fb8500'
-  ctx.font = `500 32px ${font}`
-  ctx.fillText(BYLINE, tx, yBase + 2)
-  ctx.fillStyle = 'rgba(245,245,244,0.65)'
-  ctx.font = `400 28px ${font}`
-  ctx.fillText(REPO_URL, tx, yBase + 44)
+  ctx.font = `500 24px ${font}`
+  ctx.fillText(BYLINE, tx, yBase - 2)
+  ctx.fillStyle = 'rgba(245,245,244,0.6)'
+  ctx.font = `400 21px ${font}`
+  ctx.fillText(REPO_URL, tx, yBase + 28)
 }
 
 export class VideoUnsupportedError extends Error {}
