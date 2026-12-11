@@ -40,5 +40,12 @@
     "vite-plugin-pwa": "^2.0.0",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@docsearch/react": {
+      "react": "$react",
+      "react-dom": "$react-dom",
+      "@types/react": "$@types/react"
+    }
   }
 }
