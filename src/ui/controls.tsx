@@ -1,5 +1,39 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { useStore } from '../state/store'
+
+/** True in Advanced mode. */
+export function useAdvanced(): boolean {
+  return useStore((s) => s.uiMode === 'advanced')
+}
+
+/** Small tag on an expert control that shows in Simple mode only because it is set (not at its default). */
+export function AdvancedTag() {
+  return (
+    <span
+      title="An Advanced setting, shown because it is changed from the default"
+      className="inline-flex items-center rounded-full border border-line px-1.5 py-px text-[9px] font-medium uppercase tracking-wide text-muted"
+    >
+      Advanced
+    </span>
+  )
+}
+
+/**
+ * An expert control: shown in Advanced mode, and in Simple mode only while it is in use (changed from its
+ * default, so nothing shapes the print out of sight), then with an Advanced tag.
+ */
+export function Adv({ inUse = false, children }: { inUse?: boolean; children: ReactNode }) {
+  const advanced = useAdvanced()
+  if (advanced) return <>{children}</>
+  if (!inUse) return null
+  return (
+    <div className="space-y-1">
+      <AdvancedTag />
+      {children}
+    </div>
+  )
+}
 
 export function ComingSoon({ className = '' }: { className?: string }) {
   return (
@@ -17,17 +51,23 @@ export function Section({
   defaultOpen = true,
   disabled,
   note,
+  advanced,
   children,
 }: {
   title: string
   icon?: ReactNode
   defaultOpen?: boolean
+  /** An expert section: hidden in Simple mode unless `{ inUse: true }`. */
+  advanced?: boolean | { inUse: boolean }
   /** Grey out and block the section's controls. */
   disabled?: boolean
   note?: ReactNode
   children: ReactNode
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  const isAdvanced = useAdvanced()
+  const inUse = typeof advanced === 'object' && advanced.inUse
+  if (advanced && !isAdvanced && !inUse) return null
   return (
     <section className="border-b border-line">
       <button
@@ -37,6 +77,7 @@ export function Section({
       >
         <span className="text-muted">{icon}</span>
         <span className={`flex-1 ${disabled ? 'text-muted' : ''}`}>{title}</span>
+        {advanced && !isAdvanced && <AdvancedTag />}
         <ChevronDown size={15} className={`text-muted transition-transform ${open ? '' : '-rotate-90'}`} />
       </button>
       {open && (

@@ -8,6 +8,8 @@ Design vases for clay printing and generate G-code for the WASP 40100 LDM — en
 
 ## Features
 
+New visitors start in **Simple** mode, which shows only what a first vase needs: shape, size, texture, twist, attractors, nozzle, base and export. Switch to **Advanced** in the top bar to see every control. A hidden setting that has been changed from its default stays on screen, tagged *Advanced*, so nothing changes the print out of sight.
+
 ### Shape the form
 
 - **Revolved profile** — drag the points of a NURBS curve in the Profile view (double-click to add, Delete to remove,

@@ -9,6 +9,17 @@ export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base' | 'revie
 const SIDEBAR_TABS: SidebarTab[] = ['start', 'form', 'texture', 'wall', 'base', 'review']
 const VIEWS: View[] = ['profile', '3d', 'toolpath', 'preview']
 export type ThemeMode = 'system' | 'light' | 'dark'
+export type UiMode = 'simple' | 'advanced'
+
+/**
+ * Simple or Advanced on load: a saved choice is kept; saved work from before the switch existed means an existing
+ * user, who keeps every control (Advanced); nothing saved means a new visitor, who starts Simple.
+ */
+export function resolveUiMode(persisted: unknown): UiMode {
+  if (!persisted || typeof persisted !== 'object') return 'simple'
+  const m = (persisted as { uiMode?: unknown }).uiMode
+  return m === 'simple' || m === 'advanced' ? m : 'advanced'
+}
 
 export interface Notice {
   kind: 'info' | 'error'
@@ -30,6 +41,9 @@ interface State {
   /** Colour the Toolpath and Preview views by flow (not persisted). */
   flowHeatmap: boolean
   theme: ThemeMode
+  /** Simple hides the expert controls (they keep their values). */
+  uiMode: UiMode
+  setUiMode: (m: UiMode) => void
   selected: number | null
   /** Id of the texture attractor being edited (not persisted). */
   selectedAttractor: string | null
@@ -116,6 +130,8 @@ export const useStore = create<State>()(
       showcase: false,
       flowHeatmap: false,
       theme: 'system',
+      uiMode: 'simple',
+      setUiMode: (uiMode) => set({ uiMode }),
       selected: null,
       selectedAttractor: null,
       pendingMesh: null,
@@ -222,12 +238,12 @@ export const useStore = create<State>()(
       name: 'mud-wire-v1',
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, uiMode: s.uiMode }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
-        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, project: normalizeProject(p.project) }
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, uiMode: resolveUiMode(persisted), project: normalizeProject(p.project) }
       },
     },
   ),

@@ -2,7 +2,7 @@ import { Crosshair, Minus, Plus, Trash2 } from 'lucide-react'
 import { MAX_ATTRACTORS } from '../core/defaults'
 import type { Attractor } from '../core/types'
 import { useStore } from '../state/store'
-import { Button, NumberField, Row, Section, Segmented } from './controls'
+import { Adv, Button, NumberField, Row, Section, Segmented } from './controls'
 
 /** Grow attractors are drawn in the accent orange, fade attractors in blue. */
 export const ATTRACTOR_COLORS = { grow: '#f97316', fade: '#3b82f6' } as const
@@ -82,14 +82,16 @@ export function AttractorsPanel({ height, maxR }: { height: number; maxR: number
                     <NumberField label="Reach" unit="mm" value={a.radius} min={2} max={400} step={1} onChange={(v) => updateAttractor(a.id, { radius: v })}
                       hint="How far its influence spreads; it eases off smoothly to nothing at this distance." />
                     <NumberField label="Strength" unit="%" value={a.strength} min={0} max={100} step={1} onChange={(v) => updateAttractor(a.id, { strength: v })} />
+                    <Adv inUse={a.angle !== 0}>
                     <NumberField label="Around the vase" unit="°" value={a.angle} min={-180} max={180} step={5} onChange={(v) => updateAttractor(a.id, { angle: v })}
                       hint="Turns the attractor about the vase axis. 0° is the side facing you in the Profile view." />
+                    </Adv>
                     {a.kind === 'point' ? (
-                      <>
+                      <Adv>
                         <NumberField label="Height" unit="mm" value={a.z} min={-50} max={height + 50} step={1} slider={false} onChange={(v) => updateAttractor(a.id, { z: v })} />
                         <NumberField label="From axis" unit="mm" value={a.x} min={-maxR - 100} max={maxR + 100} step={1} slider={false}
                           onChange={(v) => updateAttractor(a.id, { x: v })} />
-                      </>
+                      </Adv>
                     ) : (
                       <p className="text-[11px] leading-snug text-muted">Drag the two ends of the line in the Profile view to tilt or move the plane.</p>
                     )}

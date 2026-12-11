@@ -1,4 +1,4 @@
-import { Box, Cylinder, Download, FolderOpen, Info, Monitor, Moon, Route, Save, Spline, Sun } from 'lucide-react'
+import { Box, Cylinder, Download, FolderOpen, Info, Monitor, Moon, Route, Save, SlidersHorizontal, Spline, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { About } from './About'
 import { useStore, type ThemeMode, type View } from '../state/store'
@@ -10,6 +10,8 @@ const THEME_NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark
 export function TopBar({ onExport, canExport }: { onExport: () => void; canExport: boolean }) {
   const view = useStore((s) => s.view)
   const theme = useStore((s) => s.theme)
+  const uiMode = useStore((s) => s.uiMode)
+  const setUiMode = useStore((s) => s.setUiMode)
   const name = useStore((s) => s.project.design.name)
   const { setView, setTheme, updateDesign } = useStore.getState()
   const [about, setAbout] = useState(false)
@@ -52,6 +54,26 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
             <Save size={16} />
           </Button>
         </div>
+        {/* Simple hides the expert controls; phones get one button that flips between the two. */}
+        <div className="hidden lg:block">
+          <Segmented
+            size="sm"
+            value={uiMode}
+            onChange={setUiMode}
+            options={[
+              { value: 'simple', label: 'Simple', title: 'Show the essential controls' },
+              { value: 'advanced', label: 'Advanced', title: 'Show every control' },
+            ]}
+          />
+        </div>
+        <Button
+          variant={uiMode === 'advanced' ? 'default' : 'ghost'}
+          className={`lg:hidden ${uiMode === 'advanced' ? '!border-accent !text-accent' : ''}`}
+          title={uiMode === 'advanced' ? 'Advanced mode — switch to Simple' : 'Simple mode — switch to Advanced'}
+          onClick={() => setUiMode(uiMode === 'advanced' ? 'simple' : 'advanced')}
+        >
+          <SlidersHorizontal size={16} />
+        </Button>
         <Button variant="ghost" title={`Theme: ${theme}`} onClick={() => setTheme(THEME_NEXT[theme])}>
           {theme === 'system' ? <Monitor size={16} /> : theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
         </Button>

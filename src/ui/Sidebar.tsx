@@ -2,7 +2,7 @@ import { Download, Flame, FileArchive, FileText, Route, Cylinder } from 'lucide-
 import { Layers, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw, Link, Unlink, ClipboardCheck, FileDown, Clapperboard, AlertTriangle, OctagonAlert, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ACCEPT, pickFile, saveSession } from './files'
-import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, NOZZLE_PRESETS, defaultPrint, nozzlePreset } from '../core/defaults'
+import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, NOZZLE_PRESETS, defaultDesign, defaultPrint, nozzlePreset } from '../core/defaults'
 import { makeSurface } from '../core/surface'
 import type { Toolpath } from '../core/toolpath'
 import type { Project } from '../core/types'
@@ -12,7 +12,7 @@ import { buildProfile } from '../core/profile'
 import { useMemo, useState } from 'react'
 import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
-import { Button, Check, ComingSoon, NumberField, Row, Section, Segmented } from './controls'
+import { Adv, Button, Check, ComingSoon, NumberField, Row, Section, Segmented, useAdvanced } from './controls'
 import { AttractorsPanel } from './AttractorsPanel'
 import { VideoPanel } from './VideoPanel'
 import type { ExportSize } from '../io/exports'
@@ -31,6 +31,11 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
   const sel = selected !== null && selected < pts.length ? pts[selected] : null
   const tex = design.texture
 
+  // Reference values for Simple mode: an expert control that differs from these is "in use" and stays visible.
+  const advanced = useAdvanced()
+  const ref = { ...defaultPrint(), ...nozzlePreset(print.nozzle) }
+  const texRef = defaultDesign().texture
+  const pprWarning = tp.warnings.some((w) => w.text.includes('points per'))
   const tab = useStore((s) => s.sidebarTab)
   const setSidebarTab = useStore((s) => s.setSidebarTab)
   const meshMode = design.source === 'mesh'
@@ -229,9 +234,11 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
                 onChange={(v) => movePoint(selected!, { z: v })} />
               <NumberField label="Radius" unit="mm" value={sel.r} min={1} max={printer.diameter / 2} step={0.5} slider={false}
                 onChange={(v) => movePoint(selected!, { r: v })} />
-              <NumberField label="Weight" value={sel.w} min={0.1} max={5} step={0.1}
-                hint="Higher weight pulls the curve towards this point."
-                onChange={(v) => movePoint(selected!, { w: v })} />
+              <Adv inUse={sel.w !== 1}>
+                <NumberField label="Weight" value={sel.w} min={0.1} max={5} step={0.1}
+                  hint="Higher weight pulls the curve towards this point."
+                  onChange={(v) => movePoint(selected!, { w: v })} />
+              </Adv>
               <button type="button" className="text-[11px] text-muted underline hover:text-fg" onClick={() => setSelected(null)}>
                 Deselect
               </button>
@@ -243,7 +250,9 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           )}
         </div>
 
-        <Row label="Polygon sides / corner radius"><ComingSoon /></Row>
+        <Adv>
+          <Row label="Polygon sides / corner radius"><ComingSoon /></Row>
+        </Adv>
       </Section>
 
       <Section title="Twist" icon={<RotateCw size={15} />}>
@@ -252,6 +261,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           hint={design.source === 'revolve'
             ? 'Turns the form and texture as it rises; negative turns the other way. A round profile only shows twist through its texture.'
             : 'Turns the form and texture as it rises; negative turns the other way.'} />
+        <Adv inUse={design.twist.easing !== 'linear'}>
         <Row label="Build-up">
           <Segmented size="sm" value={design.twist.easing} onChange={(v) => updateTwist({ easing: v })}
             options={[
@@ -261,6 +271,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
               { value: 'easeInOut', label: 'In-out', title: 'Gentle at both ends, most turn in the middle' },
             ]} />
         </Row>
+        </Adv>
       </Section>
 
         </>
@@ -269,7 +280,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         <>
       <Section title="Surface texture" icon={<Waves size={15} />}>
         <div className="grid grid-cols-2 gap-1.5">
-          {TEXTURES.map((t) => (
+          {TEXTURES.filter((t) => advanced || t.id !== 'image' || tex.type === 'image').map((t) => (
             <button
               key={t.id}
               type="button"
@@ -297,7 +308,9 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             {(tex.type === 'verticalWaves' || tex.type === 'alternative') && (
               <>
                 <NumberField label="Flip every N layers" value={tex.everyNLayers} min={1} max={30} step={1} onChange={(v) => updateTexture({ everyNLayers: Math.max(1, Math.round(v)) })} />
-                <NumberField label="Start offset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
+                <Adv inUse={tex.startOffset !== texRef.startOffset}>
+                  <NumberField label="Start offset" unit="layers" value={tex.startOffset} min={0} max={30} step={1} onChange={(v) => updateTexture({ startOffset: v })} />
+                </Adv>
               </>
             )}
             {tex.type === 'bubbles' && (
@@ -327,15 +340,19 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
                 <Check label="Invert (white pushes out)" checked={tex.imageInvert} onChange={(v) => updateTexture({ imageInvert: v })} />
               </>
             )}
+            <Adv inUse={tex.gradientStrength !== texRef.gradientStrength}>
             <div className="mt-1 border-t border-line pt-2 text-xs font-medium">Z gradient</div>
             <NumberField label="Strength" unit="%" value={tex.gradientStrength} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientStrength: v })}
               hint="0 = the same strength all the way up. Higher fades the texture away from the peak." />
             <NumberField label="Peak" unit="%" value={tex.gradientPeak} min={0} max={100} step={1} onChange={(v) => updateTexture({ gradientPeak: v })}
               hint="Where the texture is strongest: 0 bottom, 50 middle, 100 top." />
+            </Adv>
           </>
         )}
+        <Adv inUse={print.pointsPerRev !== ref.pointsPerRev || pprWarning}>
         <NumberField label="Points per revolution" value={print.pointsPerRev} min={36} max={720} step={4} onChange={(v) => updatePrint({ pointsPerRev: Math.round(v) })}
           hint="Points around each lap of the wall. Fine textures need more (about 5 per wave)." />
+        </Adv>
       </Section>
       <AttractorsPanel height={fired.h} maxR={fired.d / 2} />
 
@@ -363,6 +380,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             Picking a nozzle sets its layer heights, feedrate, flow, base flow and base line width. You can adjust them after.
           </p>
         </div>
+        <Adv>
         <Row label="Toolpath">
           <Segmented
             size="sm"
@@ -374,18 +392,25 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             ]}
           />
         </Row>
+        </Adv>
         <NumberField label="Layer height" unit="mm" value={print.layerHeight} min={0.5} max={8} step={0.1} onChange={(v) => updatePrint({ layerHeight: v })}
           hint={`${Math.round((print.layerHeight / print.nozzle) * 100)}% of nozzle diameter`} />
+        <Adv inUse={print.firstLayerHeight !== ref.firstLayerHeight}>
         <NumberField label="First layer height" unit="mm" value={print.firstLayerHeight} min={Math.max(0.3, Math.round(print.nozzle * 1) / 10)} max={Math.min(8, print.nozzle)} step={0.1}
           onChange={(v) => updatePrint({ firstLayerHeight: v })}
           hint={`${Math.round((print.firstLayerHeight / print.nozzle) * 100)}% of nozzle diameter — pressed thinner onto the bed so it sticks. Later layers stack ${print.layerHeight} mm on it.`} />
+        </Adv>
+        <Adv inUse={print.feedrate !== ref.feedrate}>
         <NumberField label="Feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
+        </Adv>
         <NumberField label="Flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
           hint={`${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(2)} E per mm of wall`} />
       </Section>
 
-      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}
+        advanced={{ inUse: print.extrusionK !== ref.extrusionK || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
+          || print.startGcode !== DEFAULT_START_GCODE || print.endGcode !== DEFAULT_END_GCODE }}>
         <NumberField label="Extrusion calibration (k)" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
           onChange={(v) => updatePrint({ extrusionK: v })}
           hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
@@ -409,8 +434,11 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       <Section title="Base" icon={<CircleDot size={15} />}>
         <NumberField label="Solid base layers" value={print.baseLayers} min={0} max={8} step={1} onChange={(v) => updatePrint({ baseLayers: Math.round(v) })}
           hint={print.baseLayers === 0 ? 'Open bottom — wall only.' : 'Rings tween from a centre circle out to the wall\'s shape and texture, joined by short bridges.'} />
+        <Adv inUse={print.baseFlow !== ref.baseFlow}>
         <NumberField label="Base flow" unit="×" value={print.baseFlow} min={0.3} max={2} step={0.01} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseFlow: v })}
           hint="Extra flow on the base lines only. 1.0 printed well with the 8 mm nozzle." />
+        </Adv>
+        <Adv inUse={print.basePattern !== ref.basePattern}>
         <Row label="Pattern">
           <Segmented
             size="sm"
@@ -422,6 +450,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             ]}
           />
         </Row>
+        </Adv>
         <Row label="Base size">
           <Segmented
             size="sm"
@@ -434,14 +463,16 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           />
         </Row>
         {print.baseMode === 'oversized' ? (
+          <Adv inUse={print.baseMargin !== ref.baseMargin}>
           <NumberField label="Extra past the wall" unit="mm" value={print.baseMargin} min={0} max={60} step={1} disabled={print.baseLayers === 0}
             onChange={(v) => updatePrint({ baseMargin: v })} hint="Trim back to the wall line while the clay is leather-hard." />
+          </Adv>
         ) : (
           <p className="text-[11px] leading-snug text-muted">Each base layer follows the profile at its own height, so the base continues the shape of the vase.</p>
         )}
       </Section>
 
-      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false}>
+      <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} advanced={{ inUse: print.baseSpacing !== ref.baseSpacing }}>
         <NumberField label="Line width" unit="mm" value={print.baseSpacing} min={1} max={20} step={0.1} disabled={print.baseLayers === 0} onChange={(v) => updatePrint({ baseSpacing: v })}
           hint={`Distance between base lines. Set to the nozzle (${print.nozzle} mm) when you pick a nozzle.`} />
       </Section>
@@ -544,7 +575,7 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
           </div>
         )}
       </Section>
-      <Section title="Inspect" icon={<Flame size={15} />}>
+      <Section title="Inspect" icon={<Flame size={15} />} advanced={{ inUse: heat }}>
         <Button className="w-full" variant={heat ? 'primary' : undefined} onClick={() => setHeat(!heat)}>
           <Flame size={14} /> {heat ? 'Hide flow heatmap' : 'Show flow heatmap'}
         </Button>
@@ -553,6 +584,7 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
         </p>
       </Section>
       <Section title="Download" icon={<Download size={15} />}>
+        <Adv>
         <Row label="Model size">
           <Segmented size="sm" value={size} onChange={setSize}
             options={[
@@ -563,15 +595,20 @@ function ReviewTab({ project, tp }: { project: Project; tp: Toolpath }) {
         <p className="text-[11px] leading-snug text-muted">
           {size === 'printed' ? `DXF and STLs at the printed size (${project.design.shrinkage}% larger allowance). G-code is always printed size.` : `DXF and STLs at the fired size (× ${fired} of printed). G-code is always printed size.`}
         </p>
+        </Adv>
         <DL id="gcode" what="G-code" icon={<FileDown size={14} />} label="G-code" fn={exportGcode} />
+        <Adv>
         <DL id="dxf" what="DXF" icon={<Route size={14} />} label="Toolpath (DXF)" fn={() => downloadToolpathDxf(size)} />
         <DL id="bead" what="STL" icon={<Cylinder size={14} />} label="Printed preview (STL)" fn={() => downloadPreviewStl(size)} />
         <DL id="model" what="STL" icon={<Box size={14} />} label="3D model, solid (STL)" fn={() => downloadModelStl(size)} />
+        </Adv>
         <DL id="pdf" what="report" icon={<FileText size={14} />} label="PDF report" fn={downloadPdf} />
+        <Adv>
         <Button className="w-full" variant="primary" disabled={working !== null || tp.count < 2} onClick={run('all', 'download pack', () => downloadAll(size))}>
           {working === 'all' ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} Download everything (.zip)
         </Button>
         <p className="text-[11px] leading-snug text-muted">The zip has the G-code, PDF report, DXF, both STLs and the session file.</p>
+        </Adv>
       </Section>
       <Section title="Present" icon={<Clapperboard size={15} />}>
         <Button className="w-full" variant={showcase ? 'primary' : undefined} onClick={() => setShowcase(!showcase)}>
