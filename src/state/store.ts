@@ -36,6 +36,9 @@ interface State {
   sidebarTab: SidebarTab
   /** Height and diameter scale together. */
   aspectLock: boolean
+  /** Bubble texture: width and height change together. */
+  bubbleLock: boolean
+  setBubbleLock: (on: boolean) => void
   /** The rotating showcase animation is playing. */
   showcase: boolean
   /** Colour the Toolpath and Preview views by flow (not persisted). */
@@ -130,6 +133,8 @@ export const useStore = create<State>()(
       view: 'profile',
       sidebarTab: 'start',
       aspectLock: false,
+      bubbleLock: false,
+      setBubbleLock: (bubbleLock) => set({ bubbleLock }),
       showcase: false,
       flowHeatmap: false,
       theme: 'system',
@@ -243,12 +248,12 @@ export const useStore = create<State>()(
       name: 'mud-wire-v1',
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, uiMode: s.uiMode, helpTips: s.helpTips }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
-        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, project: normalizeProject(p.project) }
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, project: normalizeProject(p.project) }
       },
     },
   ),

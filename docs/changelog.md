@@ -3,6 +3,12 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.10.2 · 12 December 2026 {#v0-10-2}
+
+- **Bubble proportions lock.** In the Bubbles texture, *Lock proportions* resizes bubble width and height together,
+  keeping their shape.
+- A changelog in the docs (this page).
+
 ## 0.10.1 · 11 December 2026 {#v0-10-1}
 
 - **Help cards for the Advanced controls.** Every control now has a hover card, in both Simple and Advanced mode:

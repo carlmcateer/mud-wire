@@ -2,7 +2,7 @@ import { getPrinter } from './printers'
 import { MoveKind, type Toolpath } from './toolpath'
 import type { Project } from './types'
 
-export const APP_VERSION = '0.10.1'
+export const APP_VERSION = '0.10.2'
 
 const fmt = (v: number, digits: number) => {
   const m = 10 ** digits

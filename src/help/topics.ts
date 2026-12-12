@@ -158,7 +158,7 @@ export const HELP = {
   },
   'texture.bubbleSize': {
     title: 'Bubble size',
-    body: 'The width and height of each bubble, in mm.',
+    body: 'The width and height of each bubble, in mm. Lock proportions to resize them together, keeping their shape.',
     clip: true,
     docs: 'texture#types',
   },

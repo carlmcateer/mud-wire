@@ -43,6 +43,15 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
   const meshMode = design.source === 'mesh'
   const aspectLock = useStore((s) => s.aspectLock)
   const setAspectLock = useStore((s) => s.setAspectLock)
+  const bubbleLock = useStore((s) => s.bubbleLock)
+  const setBubbleLock = useStore((s) => s.setBubbleLock)
+  /** Bubble size: with the lock on, the other side follows to keep the width-to-height ratio. */
+  const bubbleSize = (side: 'w' | 'h', v: number) => {
+    const clampB = (x: number) => Math.min(100, Math.max(4, Math.round(x * 10) / 10))
+    if (!bubbleLock || v <= 0) return updateTexture(side === 'w' ? { bubbleWidth: v } : { bubbleHeight: v })
+    const ratio = tex.bubbleHeight / tex.bubbleWidth
+    updateTexture(side === 'w' ? { bubbleWidth: v, bubbleHeight: clampB(v * ratio) } : { bubbleHeight: v, bubbleWidth: clampB(v / ratio) })
+  }
   const surface = useMemo(() => makeSurface(project), [project])
   const shrinkScale = surface.scale
   // Fired (design) size: the profile's, or the imported mesh's.
@@ -330,9 +339,19 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             )}
             {tex.type === 'bubbles' && (
               <>
-                <NumberField label="Bubble width" help="texture.bubbleSize" unit="mm" value={tex.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleWidth: v })}
+                <NumberField label="Bubble width" help="texture.bubbleSize" unit="mm" value={tex.bubbleWidth} min={4} max={100} step={0.5} onChange={(v) => bubbleSize('w', v)}
                   hint="Rounded so a whole number of bubbles fits round the widest part of the vase." />
-                <NumberField label="Bubble height" help="texture.bubbleSize" unit="mm" value={tex.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => updateTexture({ bubbleHeight: v })} />
+                <button
+                  type="button"
+                  onClick={() => setBubbleLock(!bubbleLock)}
+                  aria-pressed={bubbleLock}
+                  {...helpHover('texture.bubbleSize')}
+                  className={`-my-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] ${bubbleLock ? 'text-accent' : 'text-muted hover:text-fg'}`}
+                >
+                  {bubbleLock ? <Link size={13} /> : <Unlink size={13} />}
+                  {bubbleLock ? 'Proportions locked' : 'Lock proportions'}
+                </button>
+                <NumberField label="Bubble height" help="texture.bubbleSize" unit="mm" value={tex.bubbleHeight} min={4} max={100} step={0.5} onChange={(v) => bubbleSize('h', v)} />
               </>
             )}
             {tex.type === 'image' && (

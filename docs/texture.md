@@ -10,7 +10,7 @@ as it winds up, so there is nothing to sculpt afterwards.
 | **None** | A smooth wall that follows the profile exactly. |
 | **Waves** | Vertical flutes: the wall waves in and out around the vase. Add twist to make spirals. |
 | **Vertical waves** | Waves that flip every few layers, stacking into a woven pattern. **Flip every N layers** sets how tall each band is. |
-| **Bubbles** | Rounded bumps on a staggered grid. **Bubble width** and **height** set their size in mm. |
+| **Bubbles** | Rounded bumps on a staggered grid. **Bubble width** and **height** set their size in mm; **Lock proportions** keeps their shape as you resize them. |
 | **Alternative** | Raised and sunken cells that swap every few layers, like a checkerboard wrapped round the vase. |
 
 <Clip id="texture.waves" caption="Waves" />
