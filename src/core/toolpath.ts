@@ -402,44 +402,144 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     }
   }
 
-  // --- Wall: one flat revolution, a continuous spiral, then a tapered flat revolution to level the rim.
-  const wallPoint = (theta: number, z: number, factor: number) => {
-    const [x, y] = at(theta, z)
-    if (b.count === 0) {
-      b.push(x, y, z, 0, print.travelFeedrate, MoveKind.Travel)
-      return
-    }
-    const [px, py, pz] = b.last()
-    const len = Math.hypot(x - px, y - py, z - pz)
-    b.push(x, y, z, len * ePerMm * factor, print.feedrate, MoveKind.Wall)
-  }
+  // --- Wall
   const dTheta = (Math.PI * 2) / N
   let wallStart = 0
-  if (b.count > 0) {
-    const [lx, ly] = b.last()
-    wallStart = Math.atan2(ly - oy, lx - ox)
-    const [x, y] = at(wallStart, z0)
-    if (Math.hypot(x - lx, y - ly) > 1.5 * s) {
-      // Lift clear of the wet base, move to the wall line, then lower.
-      b.push(lx, ly, baseTop + LIFT, 0, print.travelFeedrate, MoveKind.Travel)
-      b.push(x, y, baseTop + LIFT, 0, print.travelFeedrate, MoveKind.Travel)
+  let wallFrom = 0
+  let wallRevs = (H - z0) / h + 1
+  /** Lifts clear of the base to the wall's first point, or starts there; returns the wall's start angle. */
+  const startWall = (first: (theta: number) => [number, number, number]) => {
+    if (b.count > 0) {
+      const [lx, ly] = b.last()
+      wallStart = Math.atan2(ly - oy, lx - ox)
+      const [x, y, z] = first(wallStart)
+      if (Math.hypot(x - lx, y - ly) > 1.5 * s) {
+        // Lift clear of the wet base, move to the wall line, then lower.
+        b.push(lx, ly, baseTop + LIFT, 0, print.travelFeedrate, MoveKind.Travel)
+        b.push(x, y, baseTop + LIFT, 0, print.travelFeedrate, MoveKind.Travel)
+      }
+      // Step up from the base onto the first wall revolution.
+      b.push(x, y, z, 0, print.feedrate, MoveKind.Travel)
+    } else {
+      const [x, y, z] = first(wallStart)
+      b.push(x, y, z, 0, print.travelFeedrate, MoveKind.Travel)
     }
-    // Step up from the base onto the first wall revolution.
-    b.push(x, y, z0, 0, print.feedrate, MoveKind.Travel)
-  } else wallPoint(wallStart, z0, 0)
-  const wallFrom = b.count - 1
+    wallFrom = b.count - 1
+  }
+  const wallTo = (x: number, y: number, z: number, factor: number) => {
+    const [px, py, pz] = b.last()
+    const len = Math.hypot(x - px, y - py, z - pz)
+    b.push(x, y, z, len * ePerMm * Math.max(factor, 0), print.feedrate, MoveKind.Wall)
+  }
   // With no base the flat lap is the first layer, only `f` thick.
   const flatFactor = baseCount > 0 ? 1 : f / h
-  for (let i = 1; i <= N; i++) wallPoint(wallStart + i * dTheta, z0, flatFactor)
-  const spiralSteps = Math.max(0, Math.ceil(((H - z0) / h) * N))
-  for (let i = 1; i <= spiralSteps; i++) {
-    const z = Math.min(z0 + (h * i) / N, H)
-    // The first spiral lap climbs off the flat lap: at angle θ the gap below is only h·θ/2π, so ramp the bead
-    // up from nothing (the mirror of the rim taper) instead of laying a full bead on the start.
-    wallPoint(wallStart + (N + i) * dTheta, z, Math.min(1, i / N))
-  }
-  if (spiralSteps > 0) {
-    for (let i = 1; i <= N; i++) wallPoint(wallStart + (N + spiralSteps + i) * dTheta, H, 1 - i / N)
+  const loft = surface.loft && surface.loftRadius ? { F: surface.loft, radius: surface.loftRadius } : null
+
+  if (loft) {
+    // Non-planar loft: the spiral climbs in the loft parameter t, not in height. Each lap blends between the
+    // sections below and above it, so its height and thickness vary around the vase, and E follows the thickness.
+    const { F, radius } = loft
+    const meanZ = (t: number) => {
+      let sum = 0
+      for (let k = 0; k < 72; k++) sum += F.zAt((k / 72) * Math.PI * 2, t)
+      return sum / 72
+    }
+    // t0: where the wall starts, at the height of the first wall layer (the bottom of the loft is flat).
+    let lo = 0
+    let hi = 1
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2
+      if (meanZ(mid) < z0) lo = mid
+      else hi = mid
+    }
+    const t0 = lo
+    const laps = Math.max(1, Math.ceil((F.meanTop - z0) / h))
+    const dt = (1 - t0) / laps
+    // Small correction so the first lap is exactly flat at z0, fading out by the rim.
+    const Z = (theta: number, t: number) => F.zAt(theta, t) + (z0 - F.zAt(theta, t0)) * (1 - (t - t0) / Math.max(1 - t0, 1e-9))
+    const point = (theta: number, t: number): [number, number, number] => {
+      const r = radius(theta, t, (t - t0) / dt)
+      return [ox + r * Math.cos(theta), oy + r * Math.sin(theta), Z(theta, t)]
+    }
+    startWall((th) => point(th, t0))
+    for (let i = 1; i <= N; i++) {
+      const [x, y] = point(wallStart + i * dTheta, t0)
+      wallTo(x, y, z0, flatFactor)
+    }
+    // Thickness of the lap at (theta, t): the gap down to the lap below at the same angle.
+    let thin = 0
+    let thick = 0
+    let thinZ: [number, number] = [Infinity, -Infinity]
+    let thickZ: [number, number] = [Infinity, -Infinity]
+    let minRatio = Infinity
+    let maxRatio = 0
+    let steep = 0
+    let steepest = 0
+    const slopeLimit = Math.tan(((print.maxSlope ?? 15) * Math.PI) / 180)
+    const total = laps * N
+    for (let i = 1; i <= total; i++) {
+      const theta = wallStart + (N + i) * dTheta
+      const t = t0 + (i / N) * dt
+      const [x, y, z] = point(theta, t)
+      const ratio = (z - Z(theta, Math.max(t - dt, t0))) / h
+      const [px, py, pz] = b.last()
+      wallTo(x, y, z, ratio)
+      if (i > N) {
+        // Past the first lap's ramp: check thickness and tilt.
+        minRatio = Math.min(minRatio, ratio)
+        maxRatio = Math.max(maxRatio, ratio)
+        if (ratio < 0.4) {
+          thin++
+          thinZ = [Math.min(thinZ[0], z), Math.max(thinZ[1], z)]
+        } else if (ratio > 1.6) {
+          thick++
+          thickZ = [Math.min(thickZ[0], z), Math.max(thickZ[1], z)]
+        }
+        const run = Math.hypot(x - px, y - py)
+        const slope = Math.abs(z - pz) / Math.max(run, 1e-9)
+        steepest = Math.max(steepest, slope)
+        if (slope > slopeLimit) steep++
+      }
+    }
+    // Rim: one more lap along the top section, tapering to nothing (the lap below rises to meet it).
+    for (let i = 1; i <= N; i++) {
+      const theta = wallStart + (N + total + i) * dTheta
+      const [x, y, z] = point(theta, 1)
+      wallTo(x, y, z, (z - Z(theta, 1 - dt + (i / N) * dt)) / h)
+    }
+    wallRevs = laps + 2
+    const mm = (v: [number, number]) => `${v[0].toFixed(0)}–${v[1].toFixed(0)} mm`
+    const lapsOf = (count: number) => Math.max(1, Math.round(count / N))
+    if (thin > 0)
+      warnings.push({ level: minRatio < 0.15 ? 'error' : 'warn', text: `Layers thin to ${Math.round(minRatio * 100)} % of the layer height (${lapsOf(thin)} laps' worth, at ${mm(thinZ)}): they may not stick.` })
+    if (thick > 0)
+      warnings.push({ level: maxRatio > 2.5 ? 'error' : 'warn', text: `Layers thicken to ${Math.round(maxRatio * 100)} % of the layer height (${lapsOf(thick)} laps' worth, at ${mm(thickZ)}): more clay than the nozzle may lay well.` })
+    if (steep > 0)
+      warnings.push({ level: 'warn', text: `Laps tilt up to ${((Math.atan(steepest) * 180) / Math.PI).toFixed(0)}° (limit ${print.maxSlope ?? 15}°): the nozzle may touch the laps below.` })
+    if (!F.monotonic) warnings.push({ level: 'error', text: `The loft folds back on itself${F.foldZ !== null ? ` near ${F.foldZ.toFixed(0)} mm` : ''}: move the Z offsets of neighbouring sections further apart.` })
+    if (F.badSections.length)
+      warnings.push({ level: 'error', text: `Section ${F.badSections.map((i) => i + 1).join(', ')} doesn't go once round the vase's axis: keep each section's points around the centre.` })
+  } else {
+    // One flat revolution, a continuous spiral, then a tapered flat revolution to level the rim.
+    startWall((th) => at(th, z0))
+    for (let i = 1; i <= N; i++) {
+      const [x, y] = at(wallStart + i * dTheta, z0)
+      wallTo(x, y, z0, flatFactor)
+    }
+    const spiralSteps = Math.max(0, Math.ceil(((H - z0) / h) * N))
+    for (let i = 1; i <= spiralSteps; i++) {
+      const z = Math.min(z0 + (h * i) / N, H)
+      // The first spiral lap climbs off the flat lap: at angle θ the gap below is only h·θ/2π, so ramp the bead
+      // up from nothing (the mirror of the rim taper) instead of laying a full bead on the start.
+      const [x, y] = at(wallStart + (N + i) * dTheta, z)
+      wallTo(x, y, z, Math.min(1, i / N))
+    }
+    if (spiralSteps > 0) {
+      for (let i = 1; i <= N; i++) {
+        const [x, y] = at(wallStart + (N + spiralSteps + i) * dTheta, H)
+        wallTo(x, y, H, 1 - i / N)
+      }
+    }
   }
 
   // --- Pack + stats
@@ -471,7 +571,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   const volume = (totalE / Math.max(print.extrusionK * print.flow, 1e-9)) / 1000
 
   // --- Checks
-  if (!surface.monotonic) warnings.push({ level: 'error', text: 'The profile folds back down on itself. Keep control points in rising height order.' })
+  if (!surface.monotonic && !loft) warnings.push({ level: 'error', text: 'The profile folds back down on itself. Keep control points in rising height order.' })
   if (printer.shelfHeight && H > printer.shelfHeight && H <= printer.height)
     warnings.push({ level: 'warn', text: `Printed height ${H.toFixed(0)} mm is over ${printer.shelfHeight} mm — remove the shelf on the ${printer.name} before printing.` })
   if (H > printer.height) warnings.push({ level: 'error', text: `Height ${H.toFixed(0)} mm exceeds the ${printer.name} limit of ${printer.height} mm.` })
@@ -498,7 +598,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
       height: H,
       maxDiameter: wallR * 2,
       baseDiameter: baseCount > 0 ? maxR * 2 : 0,
-      revolutions: (H - z0) / h + 1,
+      revolutions: wallRevs,
       baseLayers: baseCount,
       printLength,
       totalE,

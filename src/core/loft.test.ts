@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest'
+import { defaultProject, normalizeProject } from './defaults'
+import { buildLoftField, defaultLoft, degreeFor, interpolationWeights, makeSection, polarSection, sanitizeLoft, shapePoints } from './loft'
+import { makeSurface } from './surface'
+import { generateToolpath, MoveKind } from './toolpath'
+import type { LoftData, Project } from './types'
+
+/** A loft project with no shrinkage, no base and no texture, so heights and radii are easy to check. */
+function loftProject(loft: LoftData = defaultLoft()): Project {
+  const p = defaultProject()
+  p.design.source = 'loft'
+  p.design.loft = loft
+  p.design.shrinkage = 0
+  p.design.texture.type = 'none'
+  p.print.baseLayers = 0
+  p.print.layerHeight = 3
+  p.print.nozzle = 6
+  p.print.firstLayerHeight = 3
+  p.print.pointsPerRev = 180
+  return p
+}
+
+const circle = (dia: number) => ({ kind: 'ellipse' as const, w: dia, d: dia, rotate: 0 })
+const TAU = Math.PI * 2
+
+describe('loft sections', () => {
+  it('scales shapes to their size', () => {
+    for (const c of [1, 2, 3] as const) {
+      const sec = makeSection(0, { kind: 'ellipse', w: 120, d: 80, rotate: 0 }, c)
+      const pol = polarSection(sec, degreeFor(c), 720)
+      expect(pol.starShaped).toBe(true)
+      expect(pol.r[0]).toBeCloseTo(60, 0) // along +X
+      expect(pol.r[180]).toBeCloseTo(40, 0) // along +Y
+    }
+    const sq = polarSection(makeSection(0, { kind: 'polygon', sides: 4, w: 100, d: 100, rounding: 0.2, rotate: 0 }, 2), 3, 720)
+    expect(sq.starShaped).toBe(true)
+  })
+
+  it('adds tilt and wave as Z offsets', () => {
+    const sec = makeSection(50, circle(100), 2)
+    sec.wave = { count: 2, amp: 10, phase: 0 }
+    const pol = polarSection(sec, 3, 720)
+    expect(pol.off[0]).toBeCloseTo(10, 1)
+    expect(pol.off[180]).toBeCloseTo(-10, 1)
+    sec.wave.amp = 0
+    sec.tilt = { deg: 10, dir: 0 }
+    const tilted = polarSection(sec, 3, 720)
+    expect(tilted.off[0]).toBeCloseTo(Math.tan((10 * Math.PI) / 180) * 50, 0)
+    expect(tilted.off[360]).toBeCloseTo(-Math.tan((10 * Math.PI) / 180) * 50, 0)
+  })
+
+  it('flags a section that does not go round the axis', () => {
+    const sec = makeSection(0, { kind: 'custom' }, 2)
+    sec.points = [
+      { x: 50, y: 0, dz: 0 },
+      { x: 60, y: 10, dz: 0 },
+      { x: 70, y: 0, dz: 0 },
+      { x: 60, y: -10, dz: 0 },
+    ]
+    expect(polarSection(sec, 3, 720).starShaped).toBe(false)
+  })
+})
+
+describe('loft interpolation', () => {
+  it('passes through every section at each continuity', () => {
+    const ts = [0, 0.3, 0.55, 1]
+    for (const deg of [2, 3, 4]) {
+      const J = 100
+      const W = interpolationWeights(ts, deg, J)
+      for (let i = 0; i < ts.length; i++) {
+        const j = Math.round(ts[i] * J)
+        if (Math.abs(j / J - ts[i]) > 1e-9) continue
+        expect(W[j][i]).toBeCloseTo(1, 6)
+      }
+      // Weights sum to 1 (the curve through constant values is that constant).
+      for (const w of W) expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6)
+    }
+  })
+
+  it('builds a field through the sections', () => {
+    const loft = defaultLoft()
+    const F = buildLoftField(loft, 1)
+    expect(F.monotonic).toBe(true)
+    expect(F.badSections).toEqual([])
+    expect(F.rAt(0, 0)).toBeCloseTo(50, 0)
+    expect(F.rAt(0, 0.5)).toBeCloseTo(60, 0)
+    expect(F.zAt(0, 0.5)).toBeCloseTo(100, 0)
+    // The saddle: the rim is 5 mm up along ±X, 5 mm down along ±Y.
+    expect(F.topAt(0)).toBeCloseTo(205, 0)
+    expect(F.topAt(Math.PI / 2)).toBeCloseTo(195, 0)
+    expect(F.tAt(0, F.zAt(0, 0.7))).toBeCloseTo(0.7, 2)
+  })
+
+  it('detects a fold', () => {
+    const loft = defaultLoft()
+    loft.sections[2].wave.amp = 0
+    loft.sections[1].points = loft.sections[1].points.map((q) => ({ ...q, dz: 120 }))
+    const F = buildLoftField(sanitizeLoft(loft)!, 1)
+    expect(F.monotonic).toBe(false)
+    const tp = generateToolpath(loftProject(sanitizeLoft(loft)!))
+    expect(tp.warnings.some((w) => w.level === 'error' && /folds back/.test(w.text))).toBe(true)
+  })
+})
+
+describe('loft data', () => {
+  it('keeps the bottom section flat and sections apart', () => {
+    const loft = defaultLoft()
+    loft.sections[0].z = 30
+    loft.sections[0].wave.amp = 20
+    loft.sections[0].points[0].dz = 15
+    loft.sections[2].z = 104
+    const s = sanitizeLoft(loft)!
+    expect(s.sections[0].z).toBe(0)
+    expect(s.sections[0].points.every((q) => q.dz === 0)).toBe(true)
+    expect(s.sections.every((sec, i) => i === 0 || sec.z >= s.sections[i - 1].z + 10)).toBe(true)
+    expect(s.sections[0].wave.amp).toBe(0)
+    expect(s.sections[2].z).toBe(110)
+  })
+
+  it('survives a save and load; old saves have no loft', () => {
+    const p = loftProject()
+    const back = normalizeProject(JSON.parse(JSON.stringify(p)))
+    expect(back.design.source).toBe('loft')
+    expect(back.design.loft).toEqual(p.design.loft)
+    const old = normalizeProject({ design: { source: 'loft' } })
+    expect(old.design.source).toBe('revolve')
+    expect(old.design.loft).toBeNull()
+  })
+
+  it('regenerates missing points from the shape', () => {
+    const loft = defaultLoft()
+    loft.sections[1].points = []
+    const s = sanitizeLoft(loft)!
+    expect(s.sections[1].points).toEqual(shapePoints(s.sections[1].shape, degreeFor(s.continuity)))
+  })
+})
+
+describe('loft toolpath', () => {
+  it('prints a flat loft like a straight cylinder', () => {
+    const loft: LoftData = { continuity: 2, sections: [makeSection(0, circle(100), 2), makeSection(150, circle(100), 2)] }
+    const p = loftProject(loft)
+    const tp = generateToolpath(p)
+    const nominal = p.print.extrusionK * p.print.layerHeight * p.print.nozzle * p.print.flow
+    const N = 180
+    let checked = 0
+    for (let i = 2 * N + 5; i < tp.count - 2 * N; i += 37) {
+      if (tp.kind[i] !== MoveKind.Wall) continue
+      const len = Math.hypot(tp.pos[i * 3] - tp.pos[i * 3 - 3], tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2], tp.pos[i * 3 + 2] - tp.pos[i * 3 - 1])
+      expect(tp.e[i] / len / nominal).toBeCloseTo(1, 2)
+      expect(Math.hypot(tp.pos[i * 3], tp.pos[i * 3 + 1])).toBeCloseTo(50, 0)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(50)
+    expect(tp.warnings.filter((w) => w.level === 'error')).toEqual([])
+  })
+
+  it('starts flat, follows the saddle and puts more clay where layers are thicker', () => {
+    const p = loftProject()
+    const tp = generateToolpath(p)
+    const N = 180
+    const nominal = p.print.extrusionK * p.print.layerHeight * p.print.nozzle * p.print.flow
+    const z = (i: number) => tp.pos[i * 3 + 2]
+    // First lap: flat at the first layer height.
+    for (let i = 1; i <= N; i++) expect(z(i)).toBeCloseTo(p.print.firstLayerHeight, 4)
+    // Last lap: on the saddle rim, 5 mm above the mean along ±X and 5 mm below along ±Y.
+    let hi = -Infinity
+    let lo = Infinity
+    for (let i = tp.count - N; i < tp.count; i++) {
+      hi = Math.max(hi, z(i))
+      lo = Math.min(lo, z(i))
+    }
+    expect(hi).toBeCloseTo(205, 0)
+    expect(lo).toBeCloseTo(195, 0)
+    // Near the top, thickness (and E per mm) varies round each lap: the crests get thicker layers.
+    const top = tp.count - 3 * N
+    const flows: number[] = []
+    for (let i = top; i < top + N; i++) {
+      const len = Math.hypot(tp.pos[i * 3] - tp.pos[i * 3 - 3], tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2], tp.pos[i * 3 + 2] - tp.pos[i * 3 - 1])
+      flows.push(tp.e[i] / len / nominal)
+    }
+    expect(Math.max(...flows)).toBeGreaterThan(1.02)
+    expect(Math.min(...flows)).toBeLessThan(0.98)
+    // Same total height of clay as the mean: thickness averages to one layer.
+    const mean = flows.reduce((a, b) => a + b, 0) / flows.length
+    expect(mean).toBeGreaterThan(0.95)
+    expect(mean).toBeLessThan(1.05)
+  })
+
+  it('E per mm follows the gap down to the lap below', () => {
+    const p = loftProject()
+    const tp = generateToolpath(p)
+    const N = 180
+    const nominal = p.print.extrusionK * p.print.layerHeight * p.print.nozzle * p.print.flow
+    for (let i = 5 * N; i < tp.count - 2 * N; i += 53) {
+      const len = Math.hypot(tp.pos[i * 3] - tp.pos[i * 3 - 3], tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2], tp.pos[i * 3 + 2] - tp.pos[i * 3 - 1])
+      const gap = tp.pos[i * 3 + 2] - tp.pos[(i - N) * 3 + 2]
+      expect(tp.e[i] / len / nominal).toBeCloseTo(gap / p.print.layerHeight, 2)
+    }
+  })
+
+  it('warns about steep tilt and thin or thick layers', () => {
+    const loft = defaultLoft()
+    loft.sections[2].wave = { count: 3, amp: 70, phase: 0 }
+    const tp = generateToolpath(loftProject(loft))
+    expect(tp.warnings.some((w) => /tilt up to/.test(w.text))).toBe(true)
+    expect(tp.warnings.some((w) => /thin to/.test(w.text))).toBe(true)
+    expect(tp.warnings.some((w) => /thicken to/.test(w.text))).toBe(true)
+    const gentle = generateToolpath(loftProject())
+    expect(gentle.warnings.filter((w) => /tilt|thin to|thicken/.test(w.text))).toEqual([])
+  })
+
+  it('works with a base and a texture', () => {
+    const p = loftProject()
+    p.print.baseLayers = 3
+    p.design.texture.type = 'waves'
+    p.design.texture.amplitude = 3
+    const tp = generateToolpath(p)
+    expect(tp.stats.baseLayers).toBe(3)
+    expect(tp.warnings.filter((w) => w.level === 'error')).toEqual([])
+    const s = makeSurface(p)
+    expect(s.topAt(0)).toBeCloseTo(205, 0)
+    // 12 waves round: the first crest is at 1/48 of a turn.
+    expect(s.radius(TAU / 48, 100) - s.plain(TAU / 48, 100)).toBeCloseTo(3, 0)
+  })
+})

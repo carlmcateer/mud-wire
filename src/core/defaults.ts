@@ -1,3 +1,4 @@
+import { sanitizeLoft } from './loft'
 import type { Attractor, ControlPoint, Design, PrintSettings, Project, TextureImage, TextureSettings, TextureType, TwistEasing, TwistSettings } from './types'
 
 // Start / end code copied from the lab's known-good WASP 40100 file (the lab's reference test file).
@@ -44,6 +45,7 @@ export function defaultDesign(): Design {
     source: 'revolve',
     section: null,
     mesh: null,
+    loft: null,
     // First-run setup matches the lab's last good test print (Dec 2026): bottle, 13 % shrinkage, 8 mm nozzle.
     points: PRESETS.find((q) => q.id === 'bottle')!.points.map((q) => ({ ...q })),
     shrinkage: 13,
@@ -120,6 +122,7 @@ export function defaultPrint(): PrintSettings {
     basePattern: 'alternate',
     baseSpacing: 8,
     baseFlow: 1,
+    maxSlope: 15,
     originX: 0,
     originY: 0,
     startGcode: DEFAULT_START_GCODE,
@@ -158,6 +161,7 @@ export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
     basePattern: p.basePattern === 'alternate' ? 'alternate' : 'concentric',
     baseSpacing: num(p.baseSpacing, 0.5, 30, d.baseSpacing),
     baseFlow: num(p.baseFlow, 0.1, 5, d.baseFlow),
+    maxSlope: num(p.maxSlope, 1, 80, d.maxSlope),
     originX: num(p.originX, -1000, 1000, 0),
     originY: num(p.originY, -1000, 1000, 0),
     startGcode: str(p.startGcode, d.startGcode),
@@ -246,7 +250,8 @@ export function normalizeProject(raw: unknown): Project {
   design.points = (pts.length >= 2 ? pts : d.design.points)
     .slice(0, 100)
     .map((q, i) => ({ z: i === 0 ? 0 : num(q.z, 0, 5000, 0), r: num(q.r, 0.5, 5000, 1), w: num(q.w, 0.05, 20, 1) }))
-  if (!['revolve', 'section', 'mesh'].includes(design.source)) design.source = 'revolve'
+  if (!['revolve', 'section', 'mesh', 'loft'].includes(design.source)) design.source = 'revolve'
+  design.loft = sanitizeLoft(rd.loft)
   const sec = design.section
   if (sec && (!Array.isArray(sec.radii) || sec.radii.length < 8 || sec.radii.length > 4096 || !sec.radii.every((v) => Number.isFinite(v) && v >= 0)))
     design.section = null
@@ -266,6 +271,7 @@ export function normalizeProject(raw: unknown): Project {
   if (design.mesh && design.mesh.scaleR !== undefined) design.mesh.scaleR = num(design.mesh.scaleR, 0.05, 20, 1)
   if (design.source === 'section' && !design.section) design.source = 'revolve'
   if (design.source === 'mesh' && !design.mesh) design.source = 'revolve'
+  if (design.source === 'loft' && !design.loft) design.source = 'revolve'
   const rp = (r.print && typeof r.print === 'object' ? r.print : {}) as Partial<PrintSettings>
   const print = sanitizePrint({ ...d.print, ...rp })
   // v0.2 default k (0.05) over-extruded ×2 on the real printer: move untouched values to the calibrated default.

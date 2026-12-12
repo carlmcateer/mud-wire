@@ -90,7 +90,43 @@ export interface TwistSettings {
 }
 
 /** Where the vase form comes from. */
-export type FormSource = 'revolve' | 'section' | 'mesh'
+export type FormSource = 'revolve' | 'section' | 'mesh' | 'loft'
+
+/** Non-planar loft: smoothness (CAD continuity) of the section curves and of the loft through them. */
+export type LoftContinuity = 1 | 2 | 3
+
+/** The shape a loft section was made from. Editing a control point by hand makes it `custom`. */
+export type LoftShape =
+  | { kind: 'ellipse'; w: number; d: number; rotate: number }
+  | { kind: 'polygon'; sides: number; w: number; d: number; rounding: number; rotate: number }
+  | { kind: 'squircle'; w: number; d: number; power: number; rotate: number }
+  | { kind: 'custom' }
+
+/** A control point of a loft section: plan position about the vase axis and Z offset, design mm. */
+export interface LoftPoint {
+  x: number
+  y: number
+  dz: number
+}
+
+/** One section of a non-planar loft: a closed curve at a height, whose points can also move up and down. */
+export interface LoftSection {
+  /** Height of the section, design mm (the first is always 0). */
+  z: number
+  shape: LoftShape
+  points: LoftPoint[]
+  /** Tilt the whole section like a slanted plane: slope in degrees, rising towards `dir` (degrees from +X). */
+  tilt: { deg: number; dir: number }
+  /** Up/down waves around the section: `count` waves of `amp` mm, the first crest at `phase` degrees. */
+  wave: { count: number; amp: number; phase: number }
+}
+
+/** Non-planar loft: sections stacked up the vase; the spiral follows the loft, so layers can tilt and vary in thickness. */
+export interface LoftData {
+  continuity: LoftContinuity
+  /** Bottom to top. The first section lies flat on the bed. */
+  sections: LoftSection[]
+}
 
 /** A plan-view section (from SVG/DXF) as normalised polar radii about its centroid (max = 1). */
 export interface SectionData {
@@ -120,6 +156,8 @@ export interface Design {
   source: FormSource
   section: SectionData | null
   mesh: MeshData | null
+  /** Non-planar loft (experimental). */
+  loft: LoftData | null
   points: ControlPoint[]
   /** Clay shrinkage to compensate, percent (0–25). The print is scaled up by 1 / (1 - s). */
   shrinkage: number
@@ -165,6 +203,8 @@ export interface PrintSettings {
   baseSpacing: number
   /** Extra flow multiplier for the base. */
   baseFlow: number
+  /** Non-planar loft: warn when a lap tilts more than this, degrees (the nozzle may touch the laps below). */
+  maxSlope: number
   /** Bed coordinates of the vase axis. */
   originX: number
   originY: number

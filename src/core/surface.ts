@@ -2,6 +2,7 @@ import { buildProfile, radiusAt, type ProfileLUT } from './profile'
 import { sectionRadius } from './outline'
 import { textureOffset } from './textures'
 import { decodeGrid } from '../import/mesh'
+import { buildLoftField, type LoftField } from './loft'
 import type { MeshData, Project, TwistEasing } from './types'
 
 /** The vase wall as printed: radius as a function of angle and print height. */
@@ -27,6 +28,12 @@ export interface Surface {
   plain(theta: number, z: number): number
   /** How far the form is turned at print height z, radians (0 without twist). */
   twistAt(z: number): number
+  /** Height of the rim at angle theta, printed mm (the same all round unless the form is a non-planar loft). */
+  topAt(theta: number): number
+  /** Non-planar loft only: the loft over (angle, t), printed mm. */
+  loft?: LoftField
+  /** Non-planar loft only: textured wall radius at angle theta and loft parameter t; `layer` counts laps. */
+  loftRadius?(theta: number, t: number, layer: number): number
 }
 
 interface MeshGrid {
@@ -138,6 +145,50 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
     )
   const smooth = (r: number) => Math.max(r * scale, minWall)
 
+  if (design.source === 'loft' && design.loft) {
+    const F = buildLoftField(design.loft, scale)
+    const height = F.maxTop
+    const tHeight = height / scale
+    const circ = (Math.PI * 2 * F.maxR) / scale
+    // Attractors are placed on a revolved profile, so they are left out here (no `r` in the context).
+    const textured = (rPrint: number, theta: number, z: number, layer: number) =>
+      Math.max((rPrint / scale + textureOffset(tex, theta, { z: z / scale, layer, height: tHeight, circumference: circ })) * scale, minWall)
+    const plainAt = (theta: number, z: number) => Math.max(F.rAt(theta, F.tAt(theta, z)), minWall)
+    // Silhouette (widest radius over angle) on 200 rows up the height, design mm.
+    const ROWS = 200
+    const sil = new Float64Array(ROWS + 1)
+    for (let k = 0; k <= ROWS; k++) {
+      const z = (k / ROWS) * height
+      let m = 0
+      for (let a = 0; a < 180; a++) {
+        const th = (a / 180) * Math.PI * 2
+        if (z <= F.topAt(th) + 1e-6) m = Math.max(m, plainAt(th, z))
+      }
+      sil[k] = m / scale
+    }
+    return {
+      source: 'loft',
+      lut,
+      scale,
+      height,
+      maxR: F.maxR,
+      minR: F.minR,
+      maxOverhang: F.maxOverhang,
+      monotonic: F.monotonic && F.badSections.length === 0,
+      silhouette: (zd) => {
+        const f = Math.min(Math.max(zd / Math.max(tHeight, 1e-6), 0), 1) * ROWS
+        const k = Math.min(Math.floor(f), ROWS - 1)
+        return sil[k] + (sil[k + 1] - sil[k]) * (f - k)
+      },
+      radius: (theta, z) => textured(F.rAt(theta, F.tAt(theta, z)), theta, z, z / h),
+      plain: plainAt,
+      twistAt: () => 0,
+      topAt: F.topAt,
+      loft: F,
+      loftRadius: (theta, t, layer) => textured(F.rAt(theta, t), theta, F.zAt(theta, t), layer),
+    }
+  }
+
   if (meshG) {
     const g = meshG
     const mesh = g.data
@@ -160,6 +211,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       radius: (theta, z) => finish(meshLookup(g, theta - tw(z), z / scale), theta, z),
       plain: (theta, z) => smooth(meshLookup(g, theta - tw(z), z / scale)),
       twistAt: tw,
+      topAt: () => height * scale,
     }
   }
 
@@ -182,6 +234,7 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
       radius: (theta, z) => finish(radiusAt(lut, z / scale) * sectionRadius(radii, theta - tw(z)), theta, z),
       plain: (theta, z) => smooth(radiusAt(lut, z / scale) * sectionRadius(radii, theta - tw(z))),
       twistAt: tw,
+      topAt: () => lut.height * scale,
     }
   }
 
@@ -198,5 +251,6 @@ export function makeSurface(project: Project, lut = buildProfile(project.design.
     radius: (theta, z) => finish(radiusAt(lut, z / scale), theta, z),
     plain: (_theta, z) => smooth(radiusAt(lut, z / scale)),
     twistAt: tw,
+    topAt: () => lut.height * scale,
   }
 }
