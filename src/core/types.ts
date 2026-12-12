@@ -134,6 +134,8 @@ export interface LoftSymmetry {
   /** Copies round the axis, 1–12 (1 with mirror = a single mirror line along 0°). */
   order: number
   mirror: boolean
+  /** Turn of the whole pattern (its first mirror line / repeat edge), degrees from +X. Default 0. */
+  angle?: number
 }
 
 /** Non-planar loft: sections stacked up the vase; the spiral follows the loft, so layers can tilt and vary in thickness. */

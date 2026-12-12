@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { baseShape, buildLoftField, customOf, linkedPoints, sliceAngle, symDelete, symInsert, symMove, degreeFor, insertPoint, isFlat, resetHeights, resetShape, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
-import type { LoftData, LoftSection } from '../core/types'
+import { BoxSelect, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { baseShape, buildLoftField, customOf, linkedPoints, nearestPoint, sliceAngle, symDelete, symInsert, symTurn, degreeFor, insertPoint, isFlat, resetHeights, resetShape, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
+import type { LoftData, LoftPoint, LoftSection } from '../core/types'
+import { drawnPivotOf, sectionRefs, type PointRef } from '../core/loftEdit'
 import { useStore } from '../state/store'
+import { AXIS_COLOR, pickOnDown, useXformDrag } from './loftPicking'
 
 /**
  * The Profile view for a non-planar loft: a side view of the sections (pick one, drag it up or down), the picked
@@ -11,7 +13,7 @@ import { useStore } from '../state/store'
  */
 export function SectionsEditor({ loft }: { loft: LoftData }) {
   const sel = Math.min(useStore((s) => s.loftSel), loft.sections.length - 1)
-  const { setLoft, setLoftSel, updateSection, setLoftPoint } = useStore.getState()
+  const { setLoft, setLoftSel, updateSection, setLoftPicks } = useStore.getState()
   const sec = loft.sections[sel]
   const canAdd = loft.sections.length < LOFT_LIMITS.maxSections
   const canRemove = sel > 0 && loft.sections.length > LOFT_LIMITS.minSections
@@ -54,17 +56,26 @@ export function SectionsEditor({ loft }: { loft: LoftData }) {
         <Panel
           className="min-h-[220px] flex-[3]"
           title={`Section ${sel + 1} from above`}
-          hint="Drag points · double-click to add · Delete removes."
+          hint="Click or Shift-click points, then drag them or the gumball · double-click adds · Delete removes."
           corner={
+            <div className="flex">
+            <ResetButton
+              label="Pick all"
+              title="Pick every point of this section (Esc clears)"
+              icon={<BoxSelect size={13} />}
+              disabled={false}
+              onClick={() => setLoftPicks(sectionRefs(loft, sel), sel)}
+            />
             <ResetButton
               label="Reset shape"
               title={`Put the points back on the ${baseShape(sec).kind} this section was made from`}
               disabled={sec.shape.kind !== 'custom'}
               onClick={() => {
                 updateSection(sel, resetShape(sec, loft.continuity))
-                setLoftPoint(null)
+                setLoftPicks([])
               }}
             />
+            </div>
           }
         >
           {(w, h) => <PlanView loft={loft} sel={sel} w={w} h={h} />}
@@ -89,7 +100,7 @@ export function SectionsEditor({ loft }: { loft: LoftData }) {
   )
 }
 
-function ResetButton({ label, title, disabled, onClick }: { label: string; title: string; disabled: boolean; onClick: () => void }) {
+function ResetButton({ label, title, disabled, onClick, icon }: { label: string; title: string; disabled: boolean; onClick: () => void; icon?: ReactNode }) {
   return (
     <button
       type="button"
@@ -98,7 +109,7 @@ function ResetButton({ label, title, disabled, onClick }: { label: string; title
       onClick={onClick}
       className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
     >
-      <RotateCcw size={13} /> {label}
+      {icon ?? <RotateCcw size={13} />} {label}
     </button>
   )
 }
@@ -252,39 +263,113 @@ function SideView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
   )
 }
 
-// --- Plan view -------------------------------------------------------------------------------------------------------
+// --- Picking and dragging (shared by the top view and the height strip) --------------------------------------------
 
-function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number; h: number }) {
-  const { updateSection, setLoftPoint } = useStore.getState()
-  const point = useStore((s) => s.loftPoint)
-  const deg = degreeFor(loft.continuity)
-  const sec = loft.sections[sel]
-  const svg = useRef<SVGSVGElement>(null)
-  const [drag, setDrag] = useState<number | null>(null)
-  const near = [loft.sections[sel - 1], loft.sections[sel + 1]].filter(Boolean)
-  let R = 10
-  for (const s of [sec, ...near]) for (const q of s.points) R = Math.max(R, Math.abs(q.x), Math.abs(q.y))
-  R *= 1.15
-  const m = fit(-R, R, -R, R, w, h)
-  const curve = (s: LoftSection) => poly(sampleClosed(s.points, deg, 240).map(([x, y]) => [m.px(x), m.py(y)]), true)
-
-  const linked = point !== null && sec.symmetry && point < sec.points.length ? linkedPoints(sec.points, point, sec.symmetry) : []
-
-  // Delete removes the picked point (keeping at least the minimum).
+/** Delete removes the picked points of section `sel` (with their copies); Escape clears the picks. */
+function usePickKeys(loft: LoftData, sel: number) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (point === null || (e.key !== 'Delete' && e.key !== 'Backspace')) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-      const points = sec.symmetry ? symDelete(sec.points, point, sec.symmetry) : sec.points.length > LOFT_LIMITS.minPoints ? sec.points.filter((_, i) => i !== point) : null
+      const { loftPicks, setLoftPicks, updateSection } = useStore.getState()
+      if (e.key === 'Escape') return setLoftPicks([])
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      const sec = loft.sections[sel]
+      const gone = loftPicks.filter((r) => r.s === sel && sec.points[r.i]).map((r) => sec.points[r.i])
+      if (gone.length === 0) return
+      let points: LoftPoint[] | null = sec.points
+      if (sec.symmetry) {
+        for (const g of gone) {
+          if (!points) break
+          const i = nearestPoint(points, g.x, g.y)
+          if (Math.hypot(points[i].x - g.x, points[i].y - g.y) > 0.6) continue // already gone with a copy
+          points = symDelete(points, i, sec.symmetry)
+        }
+      } else {
+        points = sec.points.filter((p) => !gone.includes(p))
+        if (points.length < LOFT_LIMITS.minPoints) points = null
+      }
       if (!points) return
       e.preventDefault()
       updateSection(sel, { shape: customOf(sec), points })
-      setLoftPoint(null)
+      setLoftPicks(loftPicks.filter((r) => r.s !== sel))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [point, sec, sel, updateSection, setLoftPoint])
+  }, [loft, sel])
+}
+
+/** The picks in section `sel`, and the copies of those points (symmetric sections). */
+function usePicksIn(sec: LoftSection, sel: number) {
+  const picks = useStore((s) => s.loftPicks)
+  const mine = picks.filter((r) => r.s === sel && r.i < sec.points.length).map((r) => r.i)
+  const linked = sec.symmetry ? [...new Set(mine.flatMap((i) => linkedPoints(sec.points, i, sec.symmetry!)))] : []
+  return { picks, mine, linked }
+}
+
+const pointClass = (i: number, mine: number[], linked: number[]) =>
+  mine.includes(i) ? 'fill-accent stroke-accent' : linked.includes(i) ? 'fill-accent/40 stroke-accent' : 'fill-panel stroke-accent'
+
+/** A gumball handle in a 2D panel: a coloured shape over an invisible, wider grab area. */
+function Grab({ children, onDown, cursor = 'cursor-grab' }: { children: ReactNode; onDown: (e: RPointerEvent) => void; cursor?: string }) {
+  return (
+    <g
+      className={`${cursor} [&>*]:transition-opacity hover:[&>*]:opacity-70`}
+      onPointerDown={(e) => {
+        e.stopPropagation()
+        onDown(e)
+      }}
+    >
+      {children}
+    </g>
+  )
+}
+
+function Arrow({ x, y, dx, dy, color }: { x: number; y: number; dx: number; dy: number; color: string }) {
+  const len = Math.hypot(dx, dy)
+  const ux = dx / len
+  const uy = dy / len
+  const hx = x + dx
+  const hy = y + dy
+  return (
+    <>
+      <line x1={x} y1={y} x2={hx - ux * 9} y2={hy - uy * 9} stroke={color} strokeWidth={2.5} />
+      <polygon points={`${hx},${hy} ${hx - ux * 11 - uy * 5},${hy - uy * 11 + ux * 5} ${hx - ux * 11 + uy * 5},${hy - uy * 11 - ux * 5}`} fill={color} />
+      <line x1={x} y1={y} x2={hx} y2={hy} stroke="transparent" strokeWidth={16} />
+    </>
+  )
+}
+
+// --- Plan view -------------------------------------------------------------------------------------------------------
+
+function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number; h: number }) {
+  const { updateSection, setLoftPicks } = useStore.getState()
+  const deg = degreeFor(loft.continuity)
+  const sec = loft.sections[sel]
+  const svg = useRef<SVGSVGElement>(null)
+  const xd = useXformDrag()
+  // The view's scale is frozen while dragging, so the drawing doesn't slide under the pointer.
+  const [frozenR, setFrozenR] = useState<number | null>(null)
+  const dragFrom = useRef<{ x: number; y: number; kind: 'move' | 'x' | 'y' | 'rot' | 'sx' | 'sy'; px: number; py: number } | null>(null)
+  const near = [loft.sections[sel - 1], loft.sections[sel + 1]].filter(Boolean)
+  let R = 10
+  for (const s of [sec, ...near]) for (const q of s.points) R = Math.max(R, Math.abs(q.x), Math.abs(q.y))
+  R = frozenR ?? R * 1.15
+  const m = fit(-R, R, -R, R, w, h)
+  const curve = (s: LoftSection) => poly(sampleClosed(s.points, deg, 240).map(([x, y]) => [m.px(x), m.py(y)]), true)
+  const { picks, mine, linked } = usePicksIn(sec, sel)
+  usePickKeys(loft, sel)
+  const gumPicks = picks.filter((r) => r.s === sel)
+  const piv = gumPicks.length ? drawnPivotOf(loft, gumPicks) : null
+  const P = piv ? { x: m.px(piv[0]), y: m.py(piv[1]) } : null
+
+  const begin = (e: RPointerEvent, kind: NonNullable<typeof dragFrom.current>['kind'], refs: PointRef[]) => {
+    const [x, y] = localXY(e, svg.current!)
+    dragFrom.current = { x, y, kind, px: P?.x ?? x, py: P?.y ?? y }
+    setFrozenR(R)
+    xd.begin(refs)
+    svg.current?.setPointerCapture(e.pointerId)
+  }
 
   return (
     <svg
@@ -292,7 +377,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
       width={w}
       height={h}
       className="absolute inset-0 touch-none select-none"
-      onPointerDown={(e) => e.target === svg.current && setLoftPoint(null)}
+      onPointerDown={(e) => e.target === svg.current && !e.shiftKey && setLoftPicks([])}
       onDoubleClick={(e) => {
         if (sec.points.length >= LOFT_LIMITS.maxPoints) return
         const [px, py] = localXY(e, svg.current!)
@@ -302,28 +387,42 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
           const points = symInsert(sec.points, q.x, q.y, q.dz, sec.symmetry)
           if (!points) return
           updateSection(sel, { shape: customOf(sec), points })
-          setLoftPoint(points.findIndex((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.6))
+          setLoftPicks([{ s: sel, i: nearestPoint(points, q.x, q.y) }], sel)
           return
         }
         updateSection(sel, section)
-        setLoftPoint(index)
+        setLoftPicks([{ s: sel, i: index }], sel)
       }}
       onPointerMove={(e) => {
-        if (drag === null) return
-        const [px, py] = localXY(e, svg.current!)
-        const x = Math.round(m.mx(px) * 10) / 10
-        const y = Math.round(m.my(py) * 10) / 10
-        if (sec.symmetry) {
-          // Every copy follows; points are kept in angle order, so the dragged one may get a new index.
-          const r = symMove(sec.points, drag, { x, y, dz: sec.points[drag].dz }, sec.symmetry)
-          updateSection(sel, { shape: customOf(sec), points: r.points })
-          setDrag(r.index)
-          setLoftPoint(r.index)
-          return
+        const d = dragFrom.current
+        if (!d || !xd.active()) return
+        const [x, y] = localXY(e, svg.current!)
+        const dx = (x - d.x) / m.s
+        const dy = -(y - d.y) / m.s
+        switch (d.kind) {
+          case 'move':
+            return xd.update({ move: [dx, dy, 0] })
+          case 'x':
+            return xd.update({ move: [dx, 0, 0] })
+          case 'y':
+            return xd.update({ move: [0, dy, 0] })
+          case 'rot': {
+            const a0 = Math.atan2(-(d.y - d.py), d.x - d.px)
+            const a1 = Math.atan2(-(y - d.py), x - d.px)
+            return xd.update({ rotate: { axis: 2, rad: a1 - a0 } })
+          }
+          // Scale: 150 px of drag adds 100 %.
+          case 'sx':
+            return xd.update({ scale: [Math.max(1 + (x - d.x) / 150, 0.05), 1, 1] })
+          case 'sy':
+            return xd.update({ scale: [1, Math.max(1 - (y - d.y) / 150, 0.05), 1] })
         }
-        updateSection(sel, { shape: customOf(sec), points: sec.points.map((q, i) => (i === drag ? { ...q, x, y } : q)) })
       }}
-      onPointerUp={() => setDrag(null)}
+      onPointerUp={() => {
+        dragFrom.current = null
+        xd.end()
+        setFrozenR(null)
+      }}
     >
       <line x1={0} x2={w} y1={m.py(0)} y2={m.py(0)} className="stroke-line" />
       <line x1={m.px(0)} x2={m.px(0)} y1={0} y2={h} className="stroke-line" />
@@ -338,7 +437,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
       ))}
       {sec.symmetry &&
         Array.from({ length: Math.round((2 * Math.PI) / sliceAngle(sec.symmetry)) }, (_, k) => {
-          const a = k * sliceAngle(sec.symmetry!)
+          const a = k * sliceAngle(sec.symmetry!) + symTurn(sec.symmetry!)
           // Repeat edges solid, mirror lines dashed.
           const mirrorLine = sec.symmetry!.mirror && k % 2 === 1
           return (
@@ -349,7 +448,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
       <path d={poly(sec.points.map((q) => [m.px(q.x), m.py(q.y)]), true)} fill="none" className="stroke-muted" strokeDasharray="3 3" pointerEvents="none" />
       {sec.points.map((q, i) => (
         <g key={i}>
-          <circle cx={m.px(q.x)} cy={m.py(q.y)} r={5} className={i === point ? 'fill-accent stroke-accent' : linked.includes(i) ? 'fill-accent/40 stroke-accent' : 'fill-panel stroke-accent'} strokeWidth={2} pointerEvents="none" />
+          <circle cx={m.px(q.x)} cy={m.py(q.y)} r={5} className={pointClass(i, mine, linked)} strokeWidth={2} pointerEvents="none" />
           <circle
             cx={m.px(q.x)}
             cy={m.py(q.y)}
@@ -358,13 +457,43 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
             className="cursor-grab active:cursor-grabbing"
             onDoubleClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => {
-              setLoftPoint(i)
-              setDrag(i)
-              svg.current?.setPointerCapture(e.pointerId)
+              const refs = pickOnDown({ s: sel, i }, e.shiftKey)
+              if (refs.some((r) => r.s === sel && r.i === i)) begin(e, 'move', refs)
             }}
           />
         </g>
       ))}
+      {P && (
+        <g>
+          {/* Gumball: scale boxes and arrows on X and Y, the XY square, and the Z rotation arc. */}
+          <path
+            d={`M ${P.x + 46 * Math.cos(0.35)} ${P.y - 46 * Math.sin(0.35)} A 46 46 0 0 0 ${P.x + 46 * Math.cos(1.22)} ${P.y - 46 * Math.sin(1.22)}`}
+            fill="none"
+            stroke={AXIS_COLOR[2]}
+            strokeWidth={2.5}
+            pointerEvents="none"
+          />
+          <Grab cursor="cursor-alias" onDown={(e) => begin(e, 'rot', picks)}>
+            <path d={`M ${P.x + 46 * Math.cos(0.35)} ${P.y - 46 * Math.sin(0.35)} A 46 46 0 0 0 ${P.x + 46 * Math.cos(1.22)} ${P.y - 46 * Math.sin(1.22)}`} fill="none" stroke="transparent" strokeWidth={14} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'x', picks)} cursor="cursor-ew-resize">
+            <Arrow x={P.x} y={P.y} dx={64} dy={0} color={AXIS_COLOR[0]} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'y', picks)} cursor="cursor-ns-resize">
+            <Arrow x={P.x} y={P.y} dx={0} dy={-64} color={AXIS_COLOR[1]} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'sx', picks)} cursor="cursor-ew-resize">
+            <rect x={P.x + 34} y={P.y - 4} width={8} height={8} fill="var(--panel)" stroke={AXIS_COLOR[0]} strokeWidth={2} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'sy', picks)} cursor="cursor-ns-resize">
+            <rect x={P.x - 4} y={P.y - 42} width={8} height={8} fill="var(--panel)" stroke={AXIS_COLOR[1]} strokeWidth={2} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'move', picks)} cursor="cursor-move">
+            <rect x={P.x + 10} y={P.y - 22} width={12} height={12} fill={AXIS_COLOR[2]} fillOpacity={0.35} stroke={AXIS_COLOR[2]} strokeWidth={1.5} />
+          </Grab>
+          <circle cx={P.x} cy={P.y} r={3} fill="var(--fg)" pointerEvents="none" />
+        </g>
+      )}
     </svg>
   )
 }
@@ -372,16 +501,16 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
 // --- Z strip ---------------------------------------------------------------------------------------------------------
 
 function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number; h: number }) {
-  const { updateSection, setLoftPoint } = useStore.getState()
-  const point = useStore((s) => s.loftPoint)
   const deg = degreeFor(loft.continuity)
   const sec = loft.sections[sel]
   const svg = useRef<SVGSVGElement>(null)
-  const [drag, setDrag] = useState<number | null>(null)
+  const xd = useXformDrag()
+  const dragFrom = useRef<{ y: number; kind: 'z' | 'sz'; py: number } | null>(null)
+  const [frozen, setFrozen] = useState<number | null>(null)
   const A = 360
   const total = useMemo(() => polarSection(sec, deg, A).off, [sec, deg])
   const tools = useMemo(() => polarSection({ ...sec, points: sec.points.map((q) => ({ ...q, dz: 0 })) }, deg, A).off, [sec, deg])
-  const linked = point !== null && sec.symmetry && point < sec.points.length ? linkedPoints(sec.points, point, sec.symmetry) : []
+  const { picks, mine, linked } = usePicksIn(sec, sel)
   const handles = sec.points.map((q, i) => {
     const ang = ((((Math.atan2(q.y, q.x) * 180) / Math.PI) % 360) + 360) % 360
     const tool = toolOffset(sec, q.x, q.y)
@@ -390,34 +519,43 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
   let range = 10
   for (const v of total) range = Math.max(range, Math.abs(v))
   for (const hd of handles) range = Math.max(range, Math.abs(hd.v))
-  range *= 1.3
+  range = frozen ?? range * 1.3
   const pad = 18
   const px = (a: number) => pad + (a / 360) * (w - 2 * pad)
   const py = (v: number) => h / 2 - (v / range) * (h / 2 - pad)
-  const my = (y: number) => ((h / 2 - y) / (h / 2 - pad)) * range
+  const mmPerPx = range / (h / 2 - pad)
   const line = (arr: Float64Array) => poly([...Array.from(arr, (v, a) => [px(a), py(v)] as [number, number]), [px(360), py(arr[0])]])
   const flat = sel === 0
+  // The Z gumball sits over the first picked point of this section.
+  const first = handles[mine[0]]
+  const G = first && !flat ? { x: px(first.ang), y: py(first.v) } : null
+
+  const begin = (e: RPointerEvent, kind: 'z' | 'sz', refs: PointRef[]) => {
+    const [, y] = localXY(e, svg.current!)
+    dragFrom.current = { y, kind, py: G?.y ?? y }
+    setFrozen(range)
+    xd.begin(refs, true)
+    svg.current?.setPointerCapture(e.pointerId)
+  }
   return (
     <svg
       ref={svg}
       width={w}
       height={h}
       className="absolute inset-0 touch-none select-none"
+      onPointerDown={(e) => e.target === svg.current && !e.shiftKey && useStore.getState().setLoftPicks([])}
       onPointerMove={(e) => {
-        if (drag === null) return
+        const d = dragFrom.current
+        if (!d || !xd.active()) return
         const [, y] = localXY(e, svg.current!)
-        const hd = handles[drag]
-        const dz = Math.round((my(y) - hd.tool) * 10) / 10
-        if (sec.symmetry) {
-          const r = symMove(sec.points, drag, { ...sec.points[drag], dz }, sec.symmetry)
-          updateSection(sel, { points: r.points })
-          setDrag(r.index)
-          setLoftPoint(r.index)
-          return
-        }
-        updateSection(sel, { points: sec.points.map((q, i) => (i === drag ? { ...q, dz } : q)) })
+        if (d.kind === 'z') xd.update({ move: [0, 0, -(y - d.y) * mmPerPx] })
+        else xd.update({ scale: [1, 1, Math.max(1 - (y - d.y) / 150, -5)] })
       }}
-      onPointerUp={() => setDrag(null)}
+      onPointerUp={() => {
+        dragFrom.current = null
+        xd.end()
+        setFrozen(null)
+      }}
     >
       {[0, 90, 180, 270, 360].map((a) => (
         <g key={a}>
@@ -436,7 +574,7 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
       {!flat &&
         handles.map((hd) => (
           <g key={hd.i}>
-            <circle cx={px(hd.ang)} cy={py(hd.v)} r={5} className={hd.i === point ? 'fill-accent stroke-accent' : linked.includes(hd.i) ? 'fill-accent/40 stroke-accent' : 'fill-panel stroke-accent'} strokeWidth={2} pointerEvents="none" />
+            <circle cx={px(hd.ang)} cy={py(hd.v)} r={5} className={pointClass(hd.i, mine, linked)} strokeWidth={2} pointerEvents="none" />
             <circle
               cx={px(hd.ang)}
               cy={py(hd.v)}
@@ -444,13 +582,22 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
               fill="transparent"
               className="cursor-ns-resize"
               onPointerDown={(e) => {
-                setLoftPoint(hd.i)
-                setDrag(hd.i)
-                svg.current?.setPointerCapture(e.pointerId)
+                const refs = pickOnDown({ s: sel, i: hd.i }, e.shiftKey)
+                if (refs.some((r) => r.s === sel && r.i === hd.i)) begin(e, 'z', refs)
               }}
             />
           </g>
         ))}
+      {G && (
+        <g>
+          <Grab onDown={(e) => begin(e, 'z', picks)} cursor="cursor-ns-resize">
+            <Arrow x={G.x} y={G.y} dx={0} dy={-56} color={AXIS_COLOR[2]} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'sz', picks)} cursor="cursor-ns-resize">
+            <rect x={G.x - 4} y={G.y - 36} width={8} height={8} fill="var(--panel)" stroke={AXIS_COLOR[2]} strokeWidth={2} />
+          </Grab>
+        </g>
+      )}
     </svg>
   )
 }

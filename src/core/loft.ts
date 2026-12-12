@@ -566,18 +566,22 @@ export function sanitizeSymmetry(raw: unknown): LoftSymmetry | undefined {
   const r = raw as Partial<LoftSymmetry>
   const order = num(r.order, 1, 12, 1, true)
   const mirror = r.mirror === true
-  return order === 1 && !mirror ? undefined : { order, mirror }
+  const angle = Math.round(num(r.angle, -3600, 3600, 0) * 100) / 100
+  if (order === 1 && !mirror) return undefined
+  return angle ? { order, mirror, angle: ((angle % 360) + 360) % 360 } : { order, mirror }
 }
 
 const ANG_TOL = 1e-3 // radians: points this close to a slice edge count as on it
 
 /** Width of the fundamental slice: a full repeat, or half of one when mirrored. */
 export const sliceAngle = (s: LoftSymmetry) => TAU / s.order / (s.mirror ? 2 : 1)
+/** The pattern's turn, radians. */
+export const symTurn = (s: LoftSymmetry) => ((s.angle ?? 0) * Math.PI) / 180
 
 /** Which copy a point is (repeat k, mirrored or not), and where it sits in the fundamental slice. */
 function toSlice(p: LoftPoint, s: LoftSymmetry): { q: LoftPoint; k: number; m: boolean } {
   const rep = TAU / s.order
-  let a = Math.atan2(p.y, p.x)
+  let a = Math.atan2(p.y, p.x) - symTurn(s)
   a = ((a % TAU) + TAU + ANG_TOL) % TAU - ANG_TOL
   const r = Math.hypot(p.x, p.y)
   const k = Math.min(Math.floor((a + ANG_TOL) / rep), s.order - 1)
@@ -595,7 +599,7 @@ function fromSlice(q: LoftPoint, k: number, m: boolean, s: LoftSymmetry): LoftPo
   const rep = TAU / s.order
   let b = Math.atan2(q.y, q.x)
   if (m) b = rep - b
-  const a = b + k * rep
+  const a = b + k * rep + symTurn(s)
   const r = Math.hypot(q.x, q.y)
   return { x: round1(r * Math.cos(a)), y: round1(r * Math.sin(a)), dz: q.dz }
 }
@@ -635,9 +639,10 @@ export function seedsOf(points: LoftPoint[], s: LoftSymmetry): LoftPoint[] {
   const S = sliceAngle(s)
   return points
     .filter((p) => {
-      const a = (((Math.atan2(p.y, p.x) % TAU) + TAU + ANG_TOL) % TAU) - ANG_TOL
+      const a = (((Math.atan2(p.y, p.x) - symTurn(s)) % TAU + TAU + ANG_TOL) % TAU) - ANG_TOL
       return a >= -ANG_TOL && (s.mirror ? a <= S + ANG_TOL : a < S - ANG_TOL)
     })
+    .map((p) => toSlice(p, s).q)
     .sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x))
 }
 
@@ -685,25 +690,49 @@ export function linkedPoints(points: LoftPoint[], i: number, s: LoftSymmetry): n
   })
 }
 
-/** Move point i to p (plan position and height offset); every copy follows. Returns the new points and i's new index. */
-export function symMove(points: LoftPoint[], i: number, p: LoftPoint, s: LoftSymmetry): { points: LoftPoint[]; index: number } {
-  const { seeds, j, k, m } = seedFor(points, i, s)
-  // Undo point i's copy transform to get the new seed.
+/** The seed point i would have if it were moved to p (undoing its copy transform), kept in the slice. */
+function seedOfMoved(p: LoftPoint, k: number, m: boolean, s: LoftSymmetry): LoftPoint {
   const rep = TAU / s.order
-  let b = Math.atan2(p.y, p.x) - k * rep
+  let b = Math.atan2(p.y, p.x) - symTurn(s) - k * rep
   if (m) b = rep - b
   const r = Math.hypot(p.x, p.y)
-  const seed = clampSeed({ x: r * Math.cos(b), y: r * Math.sin(b), dz: p.dz }, s)
-  const next = seeds.map((q, n) => (n === j ? seed : q))
-  const out = expandSeeds(next, s)
-  const target = fromSlice(seed, k, m, s)
+  return clampSeed({ x: r * Math.cos(b), y: r * Math.sin(b), dz: p.dz }, s)
+}
+
+/**
+ * Move several points of a symmetric set at once: each move sets its point's seed (the first move of a group of
+ * copies wins), then the copies are rebuilt.
+ */
+export function symApply(points: LoftPoint[], moves: { i: number; p: LoftPoint }[], s: LoftSymmetry): LoftPoint[] {
+  const seeds = seedsOf(points, s)
+  const next = [...seeds]
+  const done = new Set<number>()
+  for (const { i, p } of moves) {
+    const { j, k, m } = seedFor(points, i, s)
+    if (done.has(j)) continue
+    done.add(j)
+    next[j] = seedOfMoved(p, k, m, s)
+  }
+  return expandSeeds(next, s)
+}
+
+/** Index of the point nearest (x, y). */
+export function nearestPoint(points: LoftPoint[], x: number, y: number): number {
   let index = 0
   let bestD = Infinity
-  out.forEach((q, n) => {
-    const d = Math.hypot(q.x - target.x, q.y - target.y)
+  points.forEach((q, n) => {
+    const d = Math.hypot(q.x - x, q.y - y)
     if (d < bestD) (bestD = d), (index = n)
   })
-  return { points: out, index }
+  return index
+}
+
+/** Move point i to p (plan position and height offset); every copy follows. Returns the new points and i's new index. */
+export function symMove(points: LoftPoint[], i: number, p: LoftPoint, s: LoftSymmetry): { points: LoftPoint[]; index: number } {
+  const { k, m } = seedFor(points, i, s)
+  const out = symApply(points, [{ i, p }], s)
+  const target = fromSlice(seedOfMoved(p, k, m, s), k, m, s)
+  return { points: out, index: nearestPoint(out, target.x, target.y) }
 }
 
 /** Add a point (and its copies) at plan position (x, y) with height offset dz; null if over the point limit. */

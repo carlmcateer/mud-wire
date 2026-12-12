@@ -4,6 +4,7 @@ import { defaultProject, MAX_ATTRACTORS, normalizeProject, sanitizePrint, saniti
 import type { Attractor, ControlPoint, Design, FormSource, LoftData, LoftSection, MeshData, PrintSettings, Project, SectionData, TextureSettings, TwistSettings } from '../core/types'
 import type { RawMesh } from '../import/mesh'
 import { defaultLoft, sanitizeLoft } from '../core/loft'
+import type { PointRef } from '../core/loftEdit'
 
 export type View = 'profile' | '3d' | 'toolpath' | 'preview'
 export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base' | 'review'
@@ -76,9 +77,11 @@ interface State {
   setSource: (s: FormSource) => void
   /** Non-planar loft: the selected section and control point (in the Sections editor). */
   loftSel: number
-  loftPoint: number | null
+  /** Picked control points (any sections), for dragging and the gumball. */
+  loftPicks: PointRef[]
   setLoftSel: (i: number) => void
-  setLoftPoint: (i: number | null) => void
+  /** Pick points; `sel` also makes that section the one shown in the Sections editor and sidebar. */
+  setLoftPicks: (refs: PointRef[], sel?: number) => void
   setLoft: (l: LoftData) => void
   updateSection: (i: number, p: Partial<LoftSection>) => void
   setSection: (s: SectionData | null) => void
@@ -240,9 +243,9 @@ export const useStore = create<State>()(
           return { project: { ...s.project, design: { ...d, source, loft } } }
         }),
       loftSel: 0,
-      loftPoint: null,
-      setLoftSel: (loftSel) => set({ loftSel, loftPoint: null }),
-      setLoftPoint: (loftPoint) => set({ loftPoint }),
+      loftPicks: [],
+      setLoftSel: (loftSel) => set((s) => (s.loftSel === loftSel ? {} : { loftSel, loftPicks: [] })),
+      setLoftPicks: (loftPicks, sel) => set(sel === undefined ? { loftPicks } : { loftPicks, loftSel: sel }),
       setLoft: (l) =>
         set((s) => {
           const loft = sanitizeLoft(l)
@@ -250,6 +253,8 @@ export const useStore = create<State>()(
           return {
             project: { ...s.project, design: { ...s.project.design, loft } },
             loftSel: Math.min(s.loftSel, loft.sections.length - 1),
+            // Picks of points that no longer exist are dropped.
+            loftPicks: s.loftPicks.filter((r) => !!loft.sections[r.s]?.points[r.i]),
           }
         }),
       updateSection: (i, p) => {

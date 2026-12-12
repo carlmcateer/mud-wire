@@ -11,7 +11,10 @@ export function Scene({
   radius,
   bedRadius,
   fitKey,
+  onPointerMissed,
 }: {
+  /** A click that hits nothing (e.g. to clear a selection). */
+  onPointerMissed?: (e: MouseEvent) => void
   /** Changing this re-frames the camera (e.g. a new import). */
   fitKey?: string
   children: ReactNode
@@ -27,6 +30,7 @@ export function Scene({
       dpr={[1, 2]}
       camera={{ position: [dist * 0.75, height * 0.75 + dist * 0.35, dist * 0.75], fov: 35, near: 1, far: 20000 }}
       gl={{ antialias: true }}
+      onPointerMissed={onPointerMissed}
     >
       <color attach="background" args={[dark ? '#0e0e10' : '#f5f4f1']} />
       <hemisphereLight args={[dark ? '#ffffff' : '#ffffff', dark ? '#202024' : '#d6d3d1', dark ? 1.4 : 1.6]} />

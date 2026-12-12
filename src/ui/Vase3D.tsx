@@ -6,6 +6,7 @@ import { useStore } from '../state/store'
 import { ATTRACTOR_COLORS } from './AttractorsPanel'
 import { getPrinter } from '../core/printers'
 import { Scene } from './Scene'
+import { LoftEdit3D } from './LoftEdit3D'
 import { ShrinkLegend } from './ProfileEditor'
 
 export function buildVaseGeometry(surface: Surface, project: Project) {
@@ -65,12 +66,22 @@ export function Vase3D({ project, surface }: { project: Project; surface: Surfac
   // The solid shows the fired size (as in the Profile view); a faint ghost shows the printed size.
   const sc = surface.scale
   const ghost = sc > 1.0001
+  // Non-planar loft with the Form tab open: edit the sections here too (the vase turns see-through).
+  const tab = useStore((s) => s.sidebarTab)
+  const liveLoft = useStore((s) => s.project.design.loft)
+  const editing = project.design.source === 'loft' && !!liveLoft && tab === 'form'
   return (
     <div className="relative h-full w-full">
-      <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={surface.height} radius={surface.maxR} bedRadius={printer.diameter / 2}>
+      <Scene
+        fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`}
+        height={surface.height}
+        radius={surface.maxR}
+        bedRadius={printer.diameter / 2}
+        onPointerMissed={editing ? (e) => !e.shiftKey && useStore.getState().setLoftPicks([]) : undefined}
+      >
         <group scale={1 / sc}>
           <mesh geometry={geo.wall}>
-            <meshStandardMaterial color="#c8825a" roughness={0.82} metalness={0} side={THREE.DoubleSide} />
+            <meshStandardMaterial color="#c8825a" roughness={0.82} metalness={0} side={THREE.DoubleSide} transparent={editing} opacity={editing ? 0.45 : 1} depthWrite={!editing} />
           </mesh>
           {geo.floor && (
             <mesh geometry={geo.floor}>
@@ -79,6 +90,11 @@ export function Vase3D({ project, surface }: { project: Project; surface: Surfac
           )}
           <Attractors3D project={project} surface={surface} />
         </group>
+        {editing && (
+          <group position={[project.print.originX / sc, 0, -project.print.originY / sc]} userData={{ loftEditor: true }}>
+            <LoftEdit3D loft={liveLoft!} />
+          </group>
+        )}
         {ghost && (
           <mesh geometry={geo.wall} renderOrder={2}>
             <meshBasicMaterial color="#a8a29e" transparent opacity={0.13} depthWrite={false} side={THREE.DoubleSide} />
@@ -86,6 +102,11 @@ export function Vase3D({ project, surface }: { project: Project; surface: Surfac
         )}
       </Scene>
       {ghost && <ShrinkLegend shrinkage={project.design.shrinkage} />}
+      {editing && (
+        <div className="pointer-events-none absolute bottom-4 left-4 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur">
+          Click a point or a section's curve · Shift-click adds · drag the gumball: arrows move, squares slide, arcs turn, boxes scale · Esc clears
+        </div>
+      )}
     </div>
   )
 }

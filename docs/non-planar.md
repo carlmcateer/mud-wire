@@ -22,11 +22,32 @@ Choose it under **Start → Form from → Non-planar loft** (Advanced mode). The
 - **Side view.** The vase's outline and every section. Click a section to pick it; drag it up or down. **+** adds a
   section above the picked one, the bin removes it. The bottom section stays flat on the bed, at 0 mm.
 - **From above.** The picked section's shape, with the sections below and above it dashed. Drag control points;
-  double-click to add one, Delete removes the picked one. **Reset shape** puts the points back on the shape the
-  section was made from.
+  double-click to add one, Delete removes the picked ones. **Pick all** picks every point of the section; **Reset
+  shape** puts the points back on the shape the section was made from.
 - **Height offsets.** The picked section unrolled round the vase, 0–360°, with its height offset at each angle. Drag a
   point up or down. The dashed line is what the tilt and wave tools add. **Reset heights** flattens the
   section again: no dragged offsets, tilt or wave.
+
+## Picking points and the gumball {#gumball}
+
+Click a control point to pick it; **Shift**-click adds or removes points, so you can pick several, even across
+sections. Clicking empty space or pressing **Esc** clears the picks. A **gumball** appears in the middle of the picked
+points, coloured by axis (X red, Y green, Z blue):
+
+- **Arrows** move the points along one axis.
+- **Squares** slide them in a plane.
+- **Arcs** turn them about an axis, through the gumball's middle.
+- **Boxes** scale them along one axis, from the gumball's middle.
+
+In the **3D view** (with the Form tab open) the vase turns see-through and shows every section's curve and points;
+click a curve to pick its whole section. There the gumball has all of these handles. The top view has the X and Y
+arrows, the square, the turn arc and the X and Y boxes; the height strip has a Z arrow and box, which change the
+points' height offsets.
+
+When every point of a section is picked (not the bottom one), moving it up or down in the 3D view moves the section's
+height, kept at least 10 mm from its neighbours. On a [symmetric](#symmetry) section each point's copies follow it;
+with the whole section picked, the shape takes the move exactly, turning it turns the pattern too, and stretching it
+one way (which can't stay symmetric) switches symmetry off for that section.
 
 ## Shapes {#shapes}
 
