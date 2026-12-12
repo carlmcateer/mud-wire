@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import { buildLoftField, degreeFor, insertPoint, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
+import { Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { baseShape, buildLoftField, customOf, degreeFor, insertPoint, isFlat, resetHeights, resetShape, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
 import type { LoftData, LoftSection } from '../core/types'
 import { useStore } from '../state/store'
 
@@ -11,7 +11,8 @@ import { useStore } from '../state/store'
  */
 export function SectionsEditor({ loft }: { loft: LoftData }) {
   const sel = Math.min(useStore((s) => s.loftSel), loft.sections.length - 1)
-  const { setLoft, setLoftSel } = useStore.getState()
+  const { setLoft, setLoftSel, updateSection, setLoftPoint } = useStore.getState()
+  const sec = loft.sections[sel]
   const canAdd = loft.sections.length < LOFT_LIMITS.maxSections
   const canRemove = sel > 0 && loft.sections.length > LOFT_LIMITS.minSections
   return (
@@ -50,18 +51,55 @@ export function SectionsEditor({ loft }: { loft: LoftData }) {
         {(w, h) => <SideView loft={loft} sel={sel} w={w} h={h} />}
       </Panel>
       <div className="flex min-h-0 flex-1 flex-col gap-2">
-        <Panel className="min-h-[220px] flex-[3]" title={`Section ${sel + 1} from above`} hint="Drag points · double-click to add · Delete removes.">
+        <Panel
+          className="min-h-[220px] flex-[3]"
+          title={`Section ${sel + 1} from above`}
+          hint="Drag points · double-click to add · Delete removes."
+          corner={
+            <ResetButton
+              label="Reset shape"
+              title={`Put the points back on the ${baseShape(sec).kind} this section was made from`}
+              disabled={sec.shape.kind !== 'custom'}
+              onClick={() => {
+                updateSection(sel, resetShape(sec, loft.continuity))
+                setLoftPoint(null)
+              }}
+            />
+          }
+        >
           {(w, h) => <PlanView loft={loft} sel={sel} w={w} h={h} />}
         </Panel>
         <Panel
           className="min-h-[150px] flex-[2]"
           title={`Section ${sel + 1}: height offsets round the vase`}
           hint={sel === 0 ? 'The bottom section stays flat on the bed.' : 'Drag points up or down. Dashed: tilt + wave.'}
+          actions={
+            <ResetButton
+              label="Reset heights"
+              title="Flatten this section: no dragged offsets, tilt or wave"
+              disabled={sel === 0 || isFlat(sec)}
+              onClick={() => updateSection(sel, resetHeights(sec))}
+            />
+          }
         >
           {(w, h) => <StripView loft={loft} sel={sel} w={w} h={h} />}
         </Panel>
       </div>
     </div>
+  )
+}
+
+function ResetButton({ label, title, disabled, onClick }: { label: string; title: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
+    >
+      <RotateCcw size={13} /> {label}
+    </button>
   )
 }
 
@@ -80,7 +118,22 @@ function IconButton({ title, disabled, onClick, children }: { title: string; dis
   )
 }
 
-function Panel({ title, hint, actions, className, children }: { title: string; hint: string; actions?: ReactNode; className?: string; children: (w: number, h: number) => ReactNode }) {
+function Panel({
+  title,
+  hint,
+  actions,
+  corner,
+  className,
+  children,
+}: {
+  title: string
+  hint: string
+  actions?: ReactNode
+  /** Shown over the drawing's bottom-left corner (clear of the stats card at the top right of the view). */
+  corner?: ReactNode
+  className?: string
+  children: (w: number, h: number) => ReactNode
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   useEffect(() => {
@@ -100,6 +153,7 @@ function Panel({ title, hint, actions, className, children }: { title: string; h
       </div>
       <div ref={ref} className="relative min-h-0 flex-1">
         {size.w > 0 && size.h > 0 && children(size.w, size.h)}
+        {corner && <div className="absolute bottom-1.5 left-1.5 rounded-md bg-panel/90">{corner}</div>}
       </div>
     </div>
   )
@@ -222,7 +276,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
       if (sec.points.length <= LOFT_LIMITS.minPoints) return
       e.preventDefault()
-      updateSection(sel, { shape: { kind: 'custom' }, points: sec.points.filter((_, i) => i !== point) })
+      updateSection(sel, { shape: customOf(sec), points: sec.points.filter((_, i) => i !== point) })
       setLoftPoint(null)
     }
     window.addEventListener('keydown', onKey)
@@ -248,7 +302,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
         const [px, py] = localXY(e, svg.current!)
         const x = Math.round(m.mx(px) * 10) / 10
         const y = Math.round(m.my(py) * 10) / 10
-        updateSection(sel, { shape: { kind: 'custom' }, points: sec.points.map((q, i) => (i === drag ? { ...q, x, y } : q)) })
+        updateSection(sel, { shape: customOf(sec), points: sec.points.map((q, i) => (i === drag ? { ...q, x, y } : q)) })
       }}
       onPointerUp={() => setDrag(null)}
     >

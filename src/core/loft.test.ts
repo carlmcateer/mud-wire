@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultProject, normalizeProject } from './defaults'
-import { buildLoftField, defaultLoft, degreeFor, interpolationWeights, makeSection, polarSection, sanitizeLoft, shapePoints } from './loft'
+import { buildLoftField, customOf, defaultLoft, isFlat, resetHeights, resetShape, degreeFor, interpolationWeights, makeSection, polarSection, sanitizeLoft, shapePoints } from './loft'
 import { makeSurface } from './surface'
 import { generateToolpath, MoveKind } from './toolpath'
 import type { LoftData, Project } from './types'
@@ -221,5 +221,32 @@ describe('loft toolpath', () => {
     expect(s.topAt(0)).toBeCloseTo(205, 0)
     // 12 waves round: the first crest is at 1/48 of a turn.
     expect(s.radius(TAU / 48, 100) - s.plain(TAU / 48, 100)).toBeCloseTo(3, 0)
+  })
+})
+
+describe('loft reset', () => {
+  it('puts hand-edited points back on the shape they came from', () => {
+    const loft = defaultLoft()
+    const sec = loft.sections[1]
+    const original = sec.points
+    const edited = { ...sec, shape: customOf(sec), points: sec.points.map((q, i) => (i === 2 ? { ...q, x: q.x + 30 } : q)) }
+    expect(edited.shape).toEqual({ kind: 'custom', from: sec.shape })
+    // Editing again keeps the original shape, and it survives a save and load.
+    const again = { ...edited, shape: customOf(edited) }
+    expect(again.shape).toEqual(edited.shape)
+    const loaded = sanitizeLoft({ ...loft, sections: [loft.sections[0], again, loft.sections[2]] })!
+    expect(loaded.sections[1].shape).toEqual(edited.shape)
+    const back = resetShape(loaded.sections[1], loft.continuity)
+    expect(back.shape).toEqual(sec.shape)
+    expect(back.points).toEqual(original)
+  })
+
+  it('flattens the heights', () => {
+    const top = defaultLoft().sections[2]
+    const bumped = { ...top, tilt: { deg: 8, dir: 90 }, points: top.points.map((q, i) => (i === 0 ? { ...q, dz: 12 } : q)) }
+    expect(isFlat(bumped)).toBe(false)
+    const flat = resetHeights(bumped)
+    expect(isFlat(flat)).toBe(true)
+    expect(flat.points.map((q) => [q.x, q.y])).toEqual(top.points.map((q) => [q.x, q.y]))
   })
 })

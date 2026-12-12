@@ -114,7 +114,7 @@ export function LoftPanel({ loft }: { loft: LoftData }) {
             <NumberField label="Rotation" unit="°" value={shape.rotate} min={-180} max={180} step={5} onChange={(v) => setShape({ ...shape, rotate: v })} />
           </>
         )}
-        {shape.kind === 'custom' && <p className="text-[11px] leading-snug text-muted">{sec.points.length} control points, edited in the top view. Pick a shape above to start again from it.</p>}
+        {shape.kind === 'custom' && <p className="text-[11px] leading-snug text-muted">{sec.points.length} control points, edited in the top view. Reset shape (top view) puts them back on the shape they came from.</p>}
       </Section>
 
       <Section title="Height offsets" icon={<Layers3 size={15} />} help="loft.wave" disabled={flat} note={flat ? 'The bottom section stays flat on the bed.' : undefined}>

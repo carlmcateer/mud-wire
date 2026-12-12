@@ -6,7 +6,7 @@
  * Geometry is kept polar about the vase axis: every section must be star-shaped about it (a ray from the axis crosses
  * it once). The loft is then two grids over (angle, t): radius and height.
  */
-import type { LoftContinuity, LoftData, LoftPoint, LoftSection, LoftShape } from './types'
+import type { BaseLoftShape, LoftContinuity, LoftData, LoftPoint, LoftSection, LoftShape } from './types'
 
 const TAU = Math.PI * 2
 
@@ -143,8 +143,10 @@ function sanitizeShape(s: Partial<LoftShape> & Record<string, unknown>): LoftSha
       return { kind: 'polygon', sides: num(s.sides, 3, 12, 6, true), w, d, rounding: num(s.rounding, 0, 1, 0.3), rotate }
     case 'squircle':
       return { kind: 'squircle', w, d, power: num(s.power, 2, 12, 4), rotate }
-    case 'custom':
-      return { kind: 'custom' }
+    case 'custom': {
+      const from = s.from && typeof s.from === 'object' && (s.from as { kind?: string }).kind !== 'custom' ? sanitizeShape(s.from as never) : undefined
+      return from ? { kind: 'custom', from: from as BaseLoftShape } : { kind: 'custom' }
+    }
     default:
       return { kind: 'ellipse', w, d, rotate }
   }
@@ -512,7 +514,7 @@ export function insertPoint(sec: LoftSection, x: number, y: number): { section: 
   const b = sec.points[(best + 1) % n]
   const points = [...sec.points]
   points.splice(best + 1, 0, { x: round1(x), y: round1(y), dz: round1((a.dz + b.dz) / 2) })
-  return { section: { ...sec, shape: { kind: 'custom' }, points }, index: best + 1 }
+  return { section: { ...sec, shape: customOf(sec), points }, index: best + 1 }
 }
 
 /** A new section halfway between section i and the next (or above the top one). */
@@ -528,3 +530,29 @@ export function sectionAfter(loft: LoftData, i: number): LoftSection {
   }
   return copy
 }
+
+/** The shape a section becomes when its points are edited by hand: custom, remembering where it started. */
+export function customOf(sec: LoftSection): LoftShape {
+  return sec.shape.kind === 'custom' ? sec.shape : { kind: 'custom', from: sec.shape }
+}
+
+/** The shape a section was made from: its own, the one it was edited from, or else an ellipse of its extent. */
+export function baseShape(sec: LoftSection): BaseLoftShape {
+  if (sec.shape.kind !== 'custom') return sec.shape
+  if (sec.shape.from) return sec.shape.from
+  const xs = sec.points.map((q) => q.x)
+  const ys = sec.points.map((q) => q.y)
+  return { kind: 'ellipse', w: Math.round(Math.max(...xs) - Math.min(...xs)) || 100, d: Math.round(Math.max(...ys) - Math.min(...ys)) || 100, rotate: 0 }
+}
+
+/** Reset the shape: control points back to the shape the section was made from (their height offsets kept). */
+export function resetShape(sec: LoftSection, continuity: LoftContinuity): LoftSection {
+  return reshape(sec, baseShape(sec), continuity)
+}
+
+/** Reset the heights: no hand-dragged offsets, no tilt, no wave; the section lies flat at its height. */
+export function resetHeights(sec: LoftSection): LoftSection {
+  return { ...sec, points: sec.points.map((q) => ({ ...q, dz: 0 })), tilt: { ...sec.tilt, deg: 0 }, wave: { ...sec.wave, amp: 0 } }
+}
+
+export const isFlat = (sec: LoftSection) => sec.tilt.deg === 0 && sec.wave.amp === 0 && sec.points.every((q) => q.dz === 0)

@@ -100,7 +100,11 @@ export type LoftShape =
   | { kind: 'ellipse'; w: number; d: number; rotate: number }
   | { kind: 'polygon'; sides: number; w: number; d: number; rounding: number; rotate: number }
   | { kind: 'squircle'; w: number; d: number; power: number; rotate: number }
-  | { kind: 'custom' }
+  /** Edited by hand; `from` is the shape it started as, so Reset can go back to it. */
+  | { kind: 'custom'; from?: BaseLoftShape }
+
+/** A loft section shape made from parameters (not edited by hand). */
+export type BaseLoftShape = Exclude<LoftShape, { kind: 'custom' }>
 
 /** A control point of a loft section: plan position about the vase axis and Z offset, design mm. */
 export interface LoftPoint {

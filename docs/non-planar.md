@@ -22,9 +22,11 @@ Choose it under **Start → Form from → Non-planar loft** (Advanced mode). The
 - **Side view.** The vase's outline and every section. Click a section to pick it; drag it up or down. **+** adds a
   section above the picked one, the bin removes it. The bottom section stays flat on the bed, at 0 mm.
 - **From above.** The picked section's shape, with the sections below and above it dashed. Drag control points;
-  double-click to add one, Delete removes the picked one.
+  double-click to add one, Delete removes the picked one. **Reset shape** puts the points back on the shape the
+  section was made from.
 - **Height offsets.** The picked section unrolled round the vase, 0–360°, with its height offset at each angle. Drag a
-  point up or down. The dashed line is what the tilt and wave tools add.
+  point up or down. The dashed line is what the tilt and wave tools add. **Reset heights** flattens the
+  section again: no dragged offsets, tilt or wave.
 
 ## Shapes {#shapes}
 
