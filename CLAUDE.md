@@ -69,7 +69,7 @@ The data flows in one direction:
 - **G-code dialect.** WASP: `G21`/`G90`/`M83` (relative E), one `G1 F X Y Z E` per line. E per mm = `k × layer × nozzle × flow`. k = 0.0175 is calibrated from a real 8 mm / 3.5 mm-layer print, so don't change it casually.
 - **Export file names.** The WASP 40100 rejects file names containing brackets or spaces, so exports use `name_YYYYMMDD_HHMMSS.gcode` (`gcodeFileName`).
 - **Nozzle presets.** `NOZZLE_PRESETS` in `src/core/defaults.ts` is the single table for them. Only 8 mm is marked `tested`.
-- **Version.** `APP_VERSION` in `src/core/gcode.ts` and `package.json` `version` must be bumped together.
+- **Version.** `APP_VERSION` in `src/core/gcode.ts` and `package.json` `version` must be bumped together, with a new entry at the top of `docs/changelog.md` (user-facing wording, `{#v0-x-y}` anchor).
 - **About date.** The About card's date is `__BUILD_DATE__`, injected by `vite.config.ts`.
 
 ## Tests

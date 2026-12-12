@@ -34,7 +34,10 @@ export default defineConfig({
         { text: 'Review and export', link: '/review-and-export' },
         { text: 'Troubleshooting', link: '/troubleshooting' },
       ] },
-      { text: 'More', items: [{ text: 'Advanced mode', link: '/advanced' }] },
+      { text: 'More', items: [
+        { text: 'Advanced mode', link: '/advanced' },
+        { text: 'Changelog', link: '/changelog' },
+      ] },
     ],
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/carlmcateer/mud-wire' }],

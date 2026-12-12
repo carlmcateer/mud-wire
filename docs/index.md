@@ -45,7 +45,7 @@ thick.
 - **Designing**: [Form](./form) (size, shape, twist) and [Texture](./texture) (patterns and attractors).
 - **Printing**: [Slicing](./slicing), [Base](./base), [Review and export](./review-and-export) and
   [Troubleshooting](./troubleshooting).
-- **[Advanced mode](./advanced)** covers the expert settings.
+- **[Advanced mode](./advanced)** covers the expert settings, and the **[Changelog](./changelog)** lists what changed in each version.
 
 ::: tip Help inside the app
 Hover over any control in Mud Wire for a moment and a card explains it, with a short clip. Its **Learn more** link opens
