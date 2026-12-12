@@ -58,9 +58,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm}'],
-        // The docs site lives at docs/ on the same origin: keep the app's service worker off it.
-        globIgnores: ['docs/**', 'help/**'],
-        navigateFallbackDenylist: [/\/docs(\/|$)/],
+        // The docs site lives at docs/, and the preview build of the next version at preview/, on the same origin:
+        // keep the app's service worker off both.
+        globIgnores: ['docs/**', 'help/**', 'preview/**'],
+        navigateFallbackDenylist: [/\/docs(\/|$)/, /\/preview(\/|$)/],
         // The STEP importer (OpenCascade WASM) is ~7.6 MB; cache it so STEP import works offline.
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
       },
