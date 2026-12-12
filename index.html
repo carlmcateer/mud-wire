@@ -9,7 +9,7 @@
     <script>
       // Apply theme before first paint to avoid a flash.
       try {
-        var s = JSON.parse(localStorage.getItem('mud-wire-v1') || localStorage.getItem('mud-path-v1') || '{}').state || {};
+        var s = JSON.parse(localStorage.getItem('mud-wire-preview-v1') || localStorage.getItem('mud-wire-v1') || localStorage.getItem('mud-path-v1') || '{}').state || {};
         var t = s.theme || 'system';
         if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
       } catch (e) {}

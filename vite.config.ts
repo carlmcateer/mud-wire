@@ -32,12 +32,22 @@ function saveHelpClips(): Plugin {
 // BASE_PATH is set by the GitHub Pages workflow (e.g. /mud_wire/). Locally it is "/".
 // Shown in the About card: the date this build was made.
 const BUILD_DATE = new Date().toISOString().slice(0, 10)
+// The preview of the next version, published at <base>/preview/: own saved design, a badge, and kept out of search.
+const PREVIEW = (process.env.BASE_PATH ?? '').endsWith('/preview/')
+
+function previewHtml(): Plugin {
+  return {
+    name: 'preview-html',
+    transformIndexHtml: (html) => (PREVIEW ? html.replace('<head>', '<head>\n    <meta name="robots" content="noindex" />') : html),
+  }
+}
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
-  define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE) },
+  define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE), __PREVIEW__: JSON.stringify(PREVIEW) },
   plugins: [
     saveHelpClips(),
+    previewHtml(),
     react(),
     tailwindcss(),
     VitePWA({

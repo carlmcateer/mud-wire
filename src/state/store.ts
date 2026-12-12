@@ -116,11 +116,15 @@ const clampPoint = (i: number, p: ControlPoint): ControlPoint => ({
   w: Math.min(Math.max(p.w, 0.05), 20),
 })
 
+/** Where the app autosaves. The preview build keeps its own copy, so trying it never changes the live app's design. */
+export const STORAGE_KEY = typeof __PREVIEW__ !== 'undefined' && __PREVIEW__ ? 'mud-wire-preview-v1' : 'mud-wire-v1'
+
 // The app was called Mud Path before v0.3: carry autosaved work over to the new storage key once.
+// The preview starts from a copy of the live app's design.
 try {
-  if (typeof localStorage !== 'undefined' && !localStorage.getItem('mud-wire-v1')) {
-    const old = localStorage.getItem('mud-path-v1')
-    if (old) localStorage.setItem('mud-wire-v1', old)
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(STORAGE_KEY)) {
+    const old = localStorage.getItem(STORAGE_KEY === 'mud-wire-v1' ? 'mud-path-v1' : 'mud-wire-v1') ?? localStorage.getItem('mud-path-v1')
+    if (old) localStorage.setItem(STORAGE_KEY, old)
   }
 } catch {
   /* storage unavailable */
@@ -245,7 +249,7 @@ export const useStore = create<State>()(
       resetProject: () => set({ project: defaultProject(), selected: null, selectedAttractor: null }),
     }),
     {
-      name: 'mud-wire-v1',
+      name: STORAGE_KEY,
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips }),

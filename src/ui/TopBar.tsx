@@ -20,7 +20,10 @@ export function TopBar({ onExport, canExport }: { onExport: () => void; canExpor
       <div className="flex min-w-0 flex-1 items-center gap-2.5 md:w-[276px] md:flex-none">
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold leading-tight tracking-tight">Mud Wire</div>
+          <div className="text-[13px] font-semibold leading-tight tracking-tight">
+            Mud Wire
+            {__PREVIEW__ && <span className="ml-1.5 rounded bg-orange-600 px-1 py-px align-middle text-[9px] font-semibold uppercase tracking-wide text-white" title="Preview of the next version: your design here is saved separately from the live app">Preview</span>}
+          </div>
           <input
             value={name}
             onChange={(e) => updateDesign({ name: e.target.value })}
