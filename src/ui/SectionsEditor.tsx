@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { baseShape, buildLoftField, customOf, degreeFor, insertPoint, isFlat, resetHeights, resetShape, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
+import { baseShape, buildLoftField, customOf, linkedPoints, sliceAngle, symDelete, symInsert, symMove, degreeFor, insertPoint, isFlat, resetHeights, resetShape, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
 import type { LoftData, LoftSection } from '../core/types'
 import { useStore } from '../state/store'
 
@@ -268,15 +268,18 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
   const m = fit(-R, R, -R, R, w, h)
   const curve = (s: LoftSection) => poly(sampleClosed(s.points, deg, 240).map(([x, y]) => [m.px(x), m.py(y)]), true)
 
+  const linked = point !== null && sec.symmetry && point < sec.points.length ? linkedPoints(sec.points, point, sec.symmetry) : []
+
   // Delete removes the picked point (keeping at least the minimum).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (point === null || (e.key !== 'Delete' && e.key !== 'Backspace')) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-      if (sec.points.length <= LOFT_LIMITS.minPoints) return
+      const points = sec.symmetry ? symDelete(sec.points, point, sec.symmetry) : sec.points.length > LOFT_LIMITS.minPoints ? sec.points.filter((_, i) => i !== point) : null
+      if (!points) return
       e.preventDefault()
-      updateSection(sel, { shape: customOf(sec), points: sec.points.filter((_, i) => i !== point) })
+      updateSection(sel, { shape: customOf(sec), points })
       setLoftPoint(null)
     }
     window.addEventListener('keydown', onKey)
@@ -294,6 +297,14 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
         if (sec.points.length >= LOFT_LIMITS.maxPoints) return
         const [px, py] = localXY(e, svg.current!)
         const { section, index } = insertPoint(sec, m.mx(px), m.my(py))
+        if (sec.symmetry) {
+          const q = section.points[index]
+          const points = symInsert(sec.points, q.x, q.y, q.dz, sec.symmetry)
+          if (!points) return
+          updateSection(sel, { shape: customOf(sec), points })
+          setLoftPoint(points.findIndex((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.6))
+          return
+        }
         updateSection(sel, section)
         setLoftPoint(index)
       }}
@@ -302,6 +313,14 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
         const [px, py] = localXY(e, svg.current!)
         const x = Math.round(m.mx(px) * 10) / 10
         const y = Math.round(m.my(py) * 10) / 10
+        if (sec.symmetry) {
+          // Every copy follows; points are kept in angle order, so the dragged one may get a new index.
+          const r = symMove(sec.points, drag, { x, y, dz: sec.points[drag].dz }, sec.symmetry)
+          updateSection(sel, { shape: customOf(sec), points: r.points })
+          setDrag(r.index)
+          setLoftPoint(r.index)
+          return
+        }
         updateSection(sel, { shape: customOf(sec), points: sec.points.map((q, i) => (i === drag ? { ...q, x, y } : q)) })
       }}
       onPointerUp={() => setDrag(null)}
@@ -317,11 +336,20 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
       {near.map((s, i) => (
         <path key={i} d={curve(s)} fill="none" className="stroke-muted" strokeDasharray="4 4" opacity={0.6} pointerEvents="none" />
       ))}
+      {sec.symmetry &&
+        Array.from({ length: Math.round((2 * Math.PI) / sliceAngle(sec.symmetry)) }, (_, k) => {
+          const a = k * sliceAngle(sec.symmetry!)
+          // Repeat edges solid, mirror lines dashed.
+          const mirrorLine = sec.symmetry!.mirror && k % 2 === 1
+          return (
+            <line key={k} x1={m.px(0)} y1={m.py(0)} x2={m.px(R * Math.cos(a))} y2={m.py(R * Math.sin(a))} className="stroke-accent" strokeOpacity={0.35} strokeDasharray={mirrorLine ? '4 4' : undefined} pointerEvents="none" />
+          )
+        })}
       <path d={curve(sec)} className="fill-accent-soft stroke-accent" strokeWidth={2.25} pointerEvents="none" />
       <path d={poly(sec.points.map((q) => [m.px(q.x), m.py(q.y)]), true)} fill="none" className="stroke-muted" strokeDasharray="3 3" pointerEvents="none" />
       {sec.points.map((q, i) => (
         <g key={i}>
-          <circle cx={m.px(q.x)} cy={m.py(q.y)} r={5} className={i === point ? 'fill-accent stroke-accent' : 'fill-panel stroke-accent'} strokeWidth={2} pointerEvents="none" />
+          <circle cx={m.px(q.x)} cy={m.py(q.y)} r={5} className={i === point ? 'fill-accent stroke-accent' : linked.includes(i) ? 'fill-accent/40 stroke-accent' : 'fill-panel stroke-accent'} strokeWidth={2} pointerEvents="none" />
           <circle
             cx={m.px(q.x)}
             cy={m.py(q.y)}
@@ -353,6 +381,7 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
   const A = 360
   const total = useMemo(() => polarSection(sec, deg, A).off, [sec, deg])
   const tools = useMemo(() => polarSection({ ...sec, points: sec.points.map((q) => ({ ...q, dz: 0 })) }, deg, A).off, [sec, deg])
+  const linked = point !== null && sec.symmetry && point < sec.points.length ? linkedPoints(sec.points, point, sec.symmetry) : []
   const handles = sec.points.map((q, i) => {
     const ang = ((((Math.atan2(q.y, q.x) * 180) / Math.PI) % 360) + 360) % 360
     const tool = toolOffset(sec, q.x, q.y)
@@ -379,6 +408,13 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
         const [, y] = localXY(e, svg.current!)
         const hd = handles[drag]
         const dz = Math.round((my(y) - hd.tool) * 10) / 10
+        if (sec.symmetry) {
+          const r = symMove(sec.points, drag, { ...sec.points[drag], dz }, sec.symmetry)
+          updateSection(sel, { points: r.points })
+          setDrag(r.index)
+          setLoftPoint(r.index)
+          return
+        }
         updateSection(sel, { points: sec.points.map((q, i) => (i === drag ? { ...q, dz } : q)) })
       }}
       onPointerUp={() => setDrag(null)}
@@ -400,7 +436,7 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
       {!flat &&
         handles.map((hd) => (
           <g key={hd.i}>
-            <circle cx={px(hd.ang)} cy={py(hd.v)} r={5} className={hd.i === point ? 'fill-accent stroke-accent' : 'fill-panel stroke-accent'} strokeWidth={2} pointerEvents="none" />
+            <circle cx={px(hd.ang)} cy={py(hd.v)} r={5} className={hd.i === point ? 'fill-accent stroke-accent' : linked.includes(hd.i) ? 'fill-accent/40 stroke-accent' : 'fill-panel stroke-accent'} strokeWidth={2} pointerEvents="none" />
             <circle
               cx={px(hd.ang)}
               cy={py(hd.v)}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultProject, normalizeProject } from './defaults'
-import { buildLoftField, customOf, defaultLoft, isFlat, resetHeights, resetShape, degreeFor, interpolationWeights, makeSection, polarSection, sanitizeLoft, shapePoints } from './loft'
+import { buildLoftField, customOf, linkedPoints, symDelete, symInsert, symMove, symmetrize, defaultLoft, isFlat, resetHeights, resetShape, degreeFor, interpolationWeights, makeSection, polarSection, sanitizeLoft, shapePoints } from './loft'
 import { makeSurface } from './surface'
 import { generateToolpath, MoveKind } from './toolpath'
 import type { LoftData, Project } from './types'
@@ -248,5 +248,81 @@ describe('loft reset', () => {
     const flat = resetHeights(bumped)
     expect(isFlat(flat)).toBe(true)
     expect(flat.points.map((q) => [q.x, q.y])).toEqual(top.points.map((q) => [q.x, q.y]))
+  })
+})
+
+describe('loft symmetry', () => {
+  /** True if the points map onto themselves under every rotation (and mirror) of the symmetry. */
+  const isSymmetric = (pts: { x: number; y: number; dz: number }[], order: number, mirror: boolean) => {
+    const has = (x: number, y: number, dz: number) => pts.some((p) => Math.hypot(p.x - x, p.y - y) < 0.5 && Math.abs(p.dz - dz) < 0.05)
+    return pts.every((p) =>
+      Array.from({ length: order }, (_, k) => (k * TAU) / order).every((a) => {
+        const c = Math.cos(a)
+        const s = Math.sin(a)
+        const rot = has(p.x * c - p.y * s, p.x * s + p.y * c, p.dz)
+        // Mirror across the 0° line, then rotate.
+        const mir = !mirror || has(p.x * c + p.y * s, p.x * s - p.y * c, p.dz)
+        return rot && mir
+      }),
+    )
+  }
+  const circle8 = () => makeSection(0, circle(100), 2).points
+
+  it('keeps an already symmetric circle as it is', () => {
+    const pts = circle8()
+    expect(symmetrize(pts, { order: 2, mirror: true })).toEqual(pts)
+    expect(symmetrize(pts, { order: 4, mirror: true })).toEqual(pts)
+  })
+
+  it('rebuilds a lopsided section from its first slice', () => {
+    const pts = circle8().map((p, i) => (i === 5 ? { ...p, x: p.x * 1.5, y: p.y * 1.5 } : p))
+    const out = symmetrize(pts, { order: 2, mirror: true })
+    expect(isSymmetric(out, 2, true)).toBe(true)
+    expect(out).toEqual(circle8())
+  })
+
+  it('moves every copy of a point, in plan and in height', () => {
+    for (const sym of [
+      { order: 3, mirror: true },
+      { order: 4, mirror: false },
+      { order: 1, mirror: true },
+    ]) {
+      const pts = symmetrize(makeSection(0, { kind: 'polygon', sides: 6, w: 100, d: 100, rounding: 0.4, rotate: 0 }, 2).points, sym)
+      expect(isSymmetric(pts, sym.order, sym.mirror)).toBe(true)
+      const i = 3
+      const p = pts[i]
+      const { points, index } = symMove(pts, i, { x: p.x * 1.2 + 3, y: p.y * 1.2, dz: 7 }, sym)
+      expect(points.length).toBe(pts.length)
+      expect(isSymmetric(points, sym.order, sym.mirror)).toBe(true)
+      expect(points[index].dz).toBe(7)
+      expect(linkedPoints(points, index, sym).length).toBeGreaterThan(1)
+      expect(points.filter((q) => q.dz === 7).length).toBe(linkedPoints(points, index, sym).length)
+    }
+  })
+
+  it('a point on a mirror line stays one point when dragged along it', () => {
+    const sym = { order: 3, mirror: true }
+    const pts = symmetrize(circle8(), sym)
+    const i = pts.findIndex((q) => Math.abs(q.y) < 1e-6 && q.x > 0)
+    const { points } = symMove(pts, i, { x: pts[i].x + 30, y: 0.4, dz: 0 }, sym)
+    expect(points.length).toBe(pts.length)
+    expect(isSymmetric(points, 3, true)).toBe(true)
+  })
+
+  it('adds and removes points with their copies', () => {
+    const sym = { order: 3, mirror: true }
+    const pts = symmetrize(circle8(), sym)
+    const added = symInsert(pts, 40, 20, 0, sym)!
+    expect(isSymmetric(added, 3, true)).toBe(true)
+    expect(added.length).toBe(pts.length + 6)
+    const i = added.findIndex((q) => Math.hypot(q.x - 40, q.y - 20) < 1)
+    const removed = symDelete(added, i, sym)!
+    expect(removed.length).toBe(pts.length)
+  })
+
+  it('reshaping a symmetric section keeps it symmetric', () => {
+    const sec = { ...makeSection(50, circle(100), 2), symmetry: { order: 2, mirror: true } }
+    const pent = resetShape({ ...sec, shape: { kind: 'custom' as const, from: { kind: 'polygon' as const, sides: 5, w: 100, d: 100, rounding: 0.2, rotate: 0 } } }, 2)
+    expect(isSymmetric(pent.points, 2, true)).toBe(true)
   })
 })

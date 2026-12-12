@@ -301,6 +301,11 @@ export const HELP = {
     body: 'Start the picked section from an ellipse, a rounded polygon or a squircle, then size it. Dragging a control point in the top view makes it a custom shape.',
     docs: 'non-planar#shapes',
   },
+  'loft.symmetry': {
+    title: 'Symmetric points',
+    body: 'Repeats the section’s points round the vase, each repeat mirrored if you like (a kaleidoscope). Drag one point and its copies follow, in the top view and in height. Turning it on rebuilds the section from its first slice.',
+    docs: 'non-planar#symmetry',
+  },
   'loft.tilt': {
     title: 'Tilt',
     body: 'Slants the whole section like a tilted plane: it rises by this angle towards the direction you set. Layers between it and its neighbours tilt gradually.',

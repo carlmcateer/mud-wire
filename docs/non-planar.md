@@ -35,6 +35,20 @@ rounded square), sized by its width and depth and turned by its rotation. Draggi
 
 Each section must go once round the vase's axis: a ray from the centre should cross it only once.
 
+## Symmetry {#symmetry}
+
+Tick **Symmetric points** to repeat the picked section's points round the vase:
+
+- **Repeats round** sets how many copies (2 to 12; 1 with Mirror gives a single left–right mirror).
+- **Mirror each repeat** reflects each copy across its spoke too, like a kaleidoscope.
+
+Drag any point, in the top view or in the height strip, and all its copies follow; double-click and Delete add and
+remove points with their copies. The top view shows the repeat edges (solid) and mirror lines (dashed), and lightly
+fills the copies of the picked point.
+
+Turning symmetry on rebuilds the section from its first slice (from 0° to the first repeat or mirror line), so it is
+exactly symmetric straight away.
+
 ## Tilt and wave {#tilt-wave}
 
 - **Tilt** slants the section like a tilted plane, rising by the angle towards the direction you give.

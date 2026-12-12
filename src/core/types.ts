@@ -123,6 +123,17 @@ export interface LoftSection {
   tilt: { deg: number; dir: number }
   /** Up/down waves around the section: `count` waves of `amp` mm, the first crest at `phase` degrees. */
   wave: { count: number; amp: number; phase: number }
+  /**
+   * Symmetry of the control points: `order` copies round the axis, each also mirrored when `mirror` is on (like a
+   * kaleidoscope). Moving a point moves all its copies, in plan and in height. Absent = no symmetry.
+   */
+  symmetry?: LoftSymmetry
+}
+
+export interface LoftSymmetry {
+  /** Copies round the axis, 1–12 (1 with mirror = a single mirror line along 0°). */
+  order: number
+  mirror: boolean
 }
 
 /** Non-planar loft: sections stacked up the vase; the spiral follows the loft, so layers can tilt and vary in thickness. */

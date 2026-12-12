@@ -1,8 +1,8 @@
 import { Layers3 } from 'lucide-react'
-import { reshape } from '../core/loft'
-import type { LoftContinuity, LoftData, LoftShape } from '../core/types'
+import { customOf, reshape, symmetrize } from '../core/loft'
+import type { LoftContinuity, LoftData, LoftShape, LoftSymmetry } from '../core/types'
 import { useStore } from '../state/store'
-import { NumberField, Row, Section, Segmented } from './controls'
+import { Check, NumberField, Row, Section, Segmented } from './controls'
 import { HelpTip } from './HelpCard'
 
 type ShapeKind = LoftShape['kind']
@@ -15,6 +15,14 @@ export function LoftPanel({ loft }: { loft: LoftData }) {
   const shape = sec.shape
   const flat = sel === 0
   const setShape = (next: LoftShape) => updateSection(sel, reshape(sec, next, loft.continuity))
+  /** Turn symmetry on, off or change it: the points are rebuilt from the first slice and copied round. */
+  const setSymmetry = (sym: LoftSymmetry | undefined) => {
+    const s = sym && (sym.order > 1 || sym.mirror) ? sym : undefined
+    if (!s) return updateSection(sel, { symmetry: undefined })
+    const points = symmetrize(sec.points, s)
+    const same = points.length === sec.points.length && points.every((q, i) => Math.hypot(q.x - sec.points[i].x, q.y - sec.points[i].y) < 0.05 && q.dz === sec.points[i].dz)
+    updateSection(sel, { symmetry: s, points, ...(same ? {} : { shape: customOf(sec) }) })
+  }
   // A custom section has no size of its own: switching back to a shape starts from its current extent.
   const extent = () => {
     const xs = sec.points.map((q) => q.x)
@@ -115,6 +123,26 @@ export function LoftPanel({ loft }: { loft: LoftData }) {
           </>
         )}
         {shape.kind === 'custom' && <p className="text-[11px] leading-snug text-muted">{sec.points.length} control points, edited in the top view. Reset shape (top view) puts them back on the shape they came from.</p>}
+        <Check
+          label="Symmetric points"
+          help="loft.symmetry"
+          checked={!!sec.symmetry}
+          onChange={(on) => setSymmetry(on ? { order: 2, mirror: true } : undefined)}
+        />
+        {sec.symmetry && (
+          <>
+            <NumberField
+              label="Repeats round"
+              help="loft.symmetry"
+              value={sec.symmetry.order}
+              min={1}
+              max={12}
+              hint="Copies round the vase; moving a point moves them all, in plan and in height."
+              onChange={(v) => setSymmetry({ ...sec.symmetry!, order: Math.round(v) })}
+            />
+            <Check label="Mirror each repeat" help="loft.symmetry" checked={sec.symmetry.mirror} onChange={(mirror) => setSymmetry({ ...sec.symmetry!, mirror })} />
+          </>
+        )}
       </Section>
 
       <Section title="Height offsets" icon={<Layers3 size={15} />} help="loft.wave" disabled={flat} note={flat ? 'The bottom section stays flat on the bed.' : undefined}>

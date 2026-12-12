@@ -6,7 +6,7 @@
  * Geometry is kept polar about the vase axis: every section must be star-shaped about it (a ray from the axis crosses
  * it once). The loft is then two grids over (angle, t): radius and height.
  */
-import type { BaseLoftShape, LoftContinuity, LoftData, LoftPoint, LoftSection, LoftShape } from './types'
+import type { BaseLoftShape, LoftContinuity, LoftSymmetry, LoftData, LoftPoint, LoftSection, LoftShape } from './types'
 
 const TAU = Math.PI * 2
 
@@ -181,7 +181,8 @@ export function sanitizeLoft(raw: unknown): LoftData | null {
         points,
         tilt: { deg: num(tilt.deg, -60, 60, 0), dir: num(tilt.dir, -360, 360, 0) },
         wave: { count: num(wave.count, 0, 24, 2, true), amp: num(wave.amp, -L.maxDz, L.maxDz, 0), phase: num(wave.phase, -360, 360, 0) },
-      } satisfies LoftSection
+        ...(sanitizeSymmetry(s.symmetry) ? { symmetry: sanitizeSymmetry(s.symmetry) } : {}),
+      } as LoftSection
     })
     .filter((s): s is LoftSection => s !== null)
     .sort((a, b) => a.z - b.z)
@@ -482,7 +483,8 @@ export function reshape(sec: LoftSection, shape: LoftShape, continuity: LoftCont
   if (shape.kind === 'custom') return { ...sec, shape }
   const pts = shapePoints(shape, degreeFor(continuity))
   const keep = pts.length === sec.points.length
-  return { ...sec, shape, points: pts.map((q, i) => ({ ...q, dz: keep ? sec.points[i].dz : 0 })) }
+  const points = pts.map((q, i) => ({ ...q, dz: keep ? sec.points[i].dz : 0 }))
+  return { ...sec, shape, points: sec.symmetry ? symmetrize(points, sec.symmetry) : points }
 }
 
 /** Scale a loft: fz on heights (and Z offsets), fr across. */
@@ -556,3 +558,165 @@ export function resetHeights(sec: LoftSection): LoftSection {
 }
 
 export const isFlat = (sec: LoftSection) => sec.tilt.deg === 0 && sec.wave.amp === 0 && sec.points.every((q) => q.dz === 0)
+
+// --- Symmetry ---------------------------------------------------------------------------------------------------------
+
+export function sanitizeSymmetry(raw: unknown): LoftSymmetry | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Partial<LoftSymmetry>
+  const order = num(r.order, 1, 12, 1, true)
+  const mirror = r.mirror === true
+  return order === 1 && !mirror ? undefined : { order, mirror }
+}
+
+const ANG_TOL = 1e-3 // radians: points this close to a slice edge count as on it
+
+/** Width of the fundamental slice: a full repeat, or half of one when mirrored. */
+export const sliceAngle = (s: LoftSymmetry) => TAU / s.order / (s.mirror ? 2 : 1)
+
+/** Which copy a point is (repeat k, mirrored or not), and where it sits in the fundamental slice. */
+function toSlice(p: LoftPoint, s: LoftSymmetry): { q: LoftPoint; k: number; m: boolean } {
+  const rep = TAU / s.order
+  let a = Math.atan2(p.y, p.x)
+  a = ((a % TAU) + TAU + ANG_TOL) % TAU - ANG_TOL
+  const r = Math.hypot(p.x, p.y)
+  const k = Math.min(Math.floor((a + ANG_TOL) / rep), s.order - 1)
+  let b = a - k * rep
+  let m = false
+  if (s.mirror && b > rep / 2 + ANG_TOL) {
+    b = rep - b
+    m = true
+  }
+  return { q: { x: r * Math.cos(b), y: r * Math.sin(b), dz: p.dz }, k, m }
+}
+
+/** The copy (k, m) of a point given in the fundamental slice. */
+function fromSlice(q: LoftPoint, k: number, m: boolean, s: LoftSymmetry): LoftPoint {
+  const rep = TAU / s.order
+  let b = Math.atan2(q.y, q.x)
+  if (m) b = rep - b
+  const a = b + k * rep
+  const r = Math.hypot(q.x, q.y)
+  return { x: round1(r * Math.cos(a)), y: round1(r * Math.sin(a)), dz: q.dz }
+}
+
+/** Within this distance of a mirror line a seed snaps onto it (so it stays one point, not a close pair). */
+const SNAP_MM = 2
+
+/** Keep a seed inside the fundamental slice (its angle clamped to the slice's edges, snapping onto mirror lines). */
+function clampSeed(q: LoftPoint, s: LoftSymmetry): LoftPoint {
+  const r = Math.hypot(q.x, q.y)
+  const lo = 0
+  const hi = s.mirror ? sliceAngle(s) : sliceAngle(s) - 0.02
+  let b = Math.min(Math.max(Math.atan2(q.y, q.x), lo), hi)
+  if (s.mirror) {
+    const snap = SNAP_MM / Math.max(r, 1e-6)
+    if (b < snap) b = 0
+    else if (hi - b < snap) b = hi
+  }
+  return { x: r * Math.cos(b), y: r * Math.sin(b), dz: q.dz }
+}
+
+/** All the copies of the seeds, without duplicates (points on a mirror line are their own reflection), by angle. */
+export function expandSeeds(seeds: LoftPoint[], s: LoftSymmetry): LoftPoint[] {
+  const out: LoftPoint[] = []
+  for (let k = 0; k < s.order; k++)
+    for (const m of s.mirror ? [false, true] : [false])
+      for (const q of seeds) {
+        const p = fromSlice(q, k, m, s)
+        if (!out.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 1)) out.push(p)
+      }
+  const ang = (p: LoftPoint) => (((Math.atan2(p.y, p.x) % TAU) + TAU + ANG_TOL) % TAU) - ANG_TOL
+  return out.sort((a, b) => ang(a) - ang(b))
+}
+
+/** The seeds of a symmetric point set: the points in the fundamental slice. */
+export function seedsOf(points: LoftPoint[], s: LoftSymmetry): LoftPoint[] {
+  const S = sliceAngle(s)
+  return points
+    .filter((p) => {
+      const a = (((Math.atan2(p.y, p.x) % TAU) + TAU + ANG_TOL) % TAU) - ANG_TOL
+      return a >= -ANG_TOL && (s.mirror ? a <= S + ANG_TOL : a < S - ANG_TOL)
+    })
+    .sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x))
+}
+
+/**
+ * Make a point set symmetric: keep the points in the first slice and copy them round. With none there, the point
+ * nearest the slice is folded into it. Seeds are thinned if the copies would pass the point limit.
+ */
+export function symmetrize(points: LoftPoint[], s: LoftSymmetry): LoftPoint[] {
+  let seeds = seedsOf(points, s)
+  if (seeds.length === 0 && points.length) seeds = [clampSeed(toSlice(points[0], s).q, s)]
+  let out = expandSeeds(seeds, s)
+  while (out.length > LOFT_LIMITS.maxPoints && seeds.length > 1) {
+    seeds = seeds.filter((_, i) => i % 2 === 0)
+    out = expandSeeds(seeds, s)
+  }
+  // Too few to make a closed curve: add the slice's middle, at the mean radius.
+  if (out.length < LOFT_LIMITS.minPoints && seeds.length) {
+    const r = seeds.reduce((t, q) => t + Math.hypot(q.x, q.y), 0) / seeds.length
+    const b = sliceAngle(s) / 2
+    seeds = [...seeds, { x: r * Math.cos(b), y: r * Math.sin(b), dz: seeds[0].dz }]
+    out = expandSeeds(seeds, s)
+  }
+  return out
+}
+
+/** The seed index that point i is a copy of, and which copy it is. */
+function seedFor(points: LoftPoint[], i: number, s: LoftSymmetry) {
+  const seeds = seedsOf(points, s)
+  const { q, k, m } = toSlice(points[i], s)
+  let best = 0
+  let bestD = Infinity
+  seeds.forEach((sd, j) => {
+    const d = Math.hypot(sd.x - q.x, sd.y - q.y)
+    if (d < bestD) (bestD = d), (best = j)
+  })
+  return { seeds, j: best, k, m }
+}
+
+/** Points that are copies of point i (i included). */
+export function linkedPoints(points: LoftPoint[], i: number, s: LoftSymmetry): number[] {
+  const { q } = toSlice(points[i], s)
+  return points.flatMap((p, j) => {
+    const t = toSlice(p, s).q
+    return Math.hypot(t.x - q.x, t.y - q.y) < 0.6 ? [j] : []
+  })
+}
+
+/** Move point i to p (plan position and height offset); every copy follows. Returns the new points and i's new index. */
+export function symMove(points: LoftPoint[], i: number, p: LoftPoint, s: LoftSymmetry): { points: LoftPoint[]; index: number } {
+  const { seeds, j, k, m } = seedFor(points, i, s)
+  // Undo point i's copy transform to get the new seed.
+  const rep = TAU / s.order
+  let b = Math.atan2(p.y, p.x) - k * rep
+  if (m) b = rep - b
+  const r = Math.hypot(p.x, p.y)
+  const seed = clampSeed({ x: r * Math.cos(b), y: r * Math.sin(b), dz: p.dz }, s)
+  const next = seeds.map((q, n) => (n === j ? seed : q))
+  const out = expandSeeds(next, s)
+  const target = fromSlice(seed, k, m, s)
+  let index = 0
+  let bestD = Infinity
+  out.forEach((q, n) => {
+    const d = Math.hypot(q.x - target.x, q.y - target.y)
+    if (d < bestD) (bestD = d), (index = n)
+  })
+  return { points: out, index }
+}
+
+/** Add a point (and its copies) at plan position (x, y) with height offset dz; null if over the point limit. */
+export function symInsert(points: LoftPoint[], x: number, y: number, dz: number, s: LoftSymmetry): LoftPoint[] | null {
+  const seed = clampSeed(toSlice({ x, y, dz }, s).q, s)
+  const out = expandSeeds([...seedsOf(points, s), seed], s)
+  return out.length > LOFT_LIMITS.maxPoints ? null : out
+}
+
+/** Remove point i and its copies; null if that would leave too few points. */
+export function symDelete(points: LoftPoint[], i: number, s: LoftSymmetry): LoftPoint[] | null {
+  const { seeds, j } = seedFor(points, i, s)
+  if (seeds.length <= 1) return null
+  const out = expandSeeds(seeds.filter((_, n) => n !== j), s)
+  return out.length < LOFT_LIMITS.minPoints ? null : out
+}
