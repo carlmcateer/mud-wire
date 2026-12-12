@@ -91,6 +91,8 @@ interface State {
   setBusy: (b: string | null) => void
   loadProject: (p: unknown) => void
   resetProject: () => void
+  /** Put back a project from the undo history (already valid), dropping selections it no longer has. */
+  restoreProject: (p: Project) => void
 }
 
 // Autosave at most every 600 ms (imported meshes make the saved state ~1 MB), and always on page hide.
@@ -279,6 +281,18 @@ export const useStore = create<State>()(
       setBusy: (busy) => set({ busy }),
       loadProject: (p) => set({ project: normalizeProject(p), selected: null, selectedAttractor: null }),
       resetProject: () => set({ project: defaultProject(), selected: null, selectedAttractor: null }),
+      restoreProject: (project) =>
+        set((s) => {
+          const d = project.design
+          const loft = d.loft
+          return {
+            project,
+            selected: s.selected !== null && s.selected < d.points.length ? s.selected : null,
+            selectedAttractor: d.texture.attractors.some((a) => a.id === s.selectedAttractor) ? s.selectedAttractor : null,
+            loftSel: loft ? Math.min(s.loftSel, loft.sections.length - 1) : 0,
+            loftPicks: loft ? s.loftPicks.filter((r) => !!loft.sections[r.s]?.points[r.i]) : [],
+          }
+        }),
     }),
     {
       name: STORAGE_KEY,

@@ -161,7 +161,8 @@ function useDrag(xd: ReturnType<typeof useXformDrag>) {
           if (Math.abs(t0) < 1e-6) return
           // Gentler than t / t0 (the box sits close to the middle): three box-distances of drag add 100 %.
           const f = Math.max(1 + (t - t0) / (3 * Math.abs(t0)), 0.05)
-          xf = { scale: [axis === 0 ? f : 1, axis === 1 ? f : 1, axis === 2 ? f : 1] }
+          // Shift scales evenly on all three axes.
+          xf = { scale: ev.shiftKey ? [f, f, f] : [axis === 0 ? f : 1, axis === 1 ? f : 1, axis === 2 ? f : 1] }
         }
         xd.update(xf)
       }

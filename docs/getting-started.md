@@ -54,3 +54,7 @@ See [Review and export](./review-and-export) for what each warning means and how
 Mud Wire saves your design in the browser as you work, so it is still there next time on the same device. To keep a
 copy, move it to another computer or share it, use **Start → Session → Save**: it writes a `.mudwire` file with the
 whole design and every setting. **Open…** (or dragging the file onto the window) loads it back.
+
+Changed something by mistake? **⌘Z** (Mac) or **Ctrl+Z** undoes it, and **⇧⌘Z** or **Ctrl+Y** redoes it. The ↶ and ↷
+buttons in the top bar do the same. Undo covers every change to the design and the print settings, Open and Reset
+included; one drag counts as one step. It remembers the last 100 steps, until you reload the page.

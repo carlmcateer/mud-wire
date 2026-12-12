@@ -56,7 +56,7 @@ export function SectionsEditor({ loft }: { loft: LoftData }) {
         <Panel
           className="min-h-[220px] flex-[3]"
           title={`Section ${sel + 1} from above`}
-          hint="Click or Shift-click points, then drag them or the gumball · double-click adds · Delete removes."
+          hint="Click or Shift-click points, then drag them or the gumball (Shift-drag a box scales evenly) · double-click adds · Delete removes."
           corner={
             <div className="flex">
             <ResetButton
@@ -411,11 +411,15 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
             const a1 = Math.atan2(-(y - d.py), x - d.px)
             return xd.update({ rotate: { axis: 2, rad: a1 - a0 } })
           }
-          // Scale: 150 px of drag adds 100 %.
-          case 'sx':
-            return xd.update({ scale: [Math.max(1 + (x - d.x) / 150, 0.05), 1, 1] })
-          case 'sy':
-            return xd.update({ scale: [1, Math.max(1 - (y - d.y) / 150, 0.05), 1] })
+          // Scale: 150 px of drag adds 100 %. Shift scales X and Y evenly.
+          case 'sx': {
+            const f = Math.max(1 + (x - d.x) / 150, 0.05)
+            return xd.update({ scale: [f, e.shiftKey ? f : 1, 1] })
+          }
+          case 'sy': {
+            const f = Math.max(1 - (y - d.y) / 150, 0.05)
+            return xd.update({ scale: [e.shiftKey ? f : 1, f, 1] })
+          }
         }
       }}
       onPointerUp={() => {

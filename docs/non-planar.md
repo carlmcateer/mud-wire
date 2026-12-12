@@ -37,7 +37,8 @@ points, coloured by axis (X red, Y green, Z blue):
 - **Arrows** move the points along one axis.
 - **Squares** slide them in a plane.
 - **Arcs** turn them about an axis, through the gumball's middle.
-- **Boxes** scale them along one axis, from the gumball's middle.
+- **Boxes** scale them along one axis, from the gumball's middle. Hold **Shift** while dragging a box to scale
+  evenly: X and Y together in the top view, X, Y and Z together in the 3D view.
 
 In the **3D view** (with the Form tab open) the vase turns see-through and shows every section's curve and points;
 click a curve to pick its whole section. There the gumball has all of these handles. The top view has the X and Y
