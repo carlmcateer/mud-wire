@@ -8,6 +8,7 @@ import { Sidebar } from './ui/Sidebar'
 import { HelpLayer } from './ui/HelpCard'
 import { TopBar } from './ui/TopBar'
 import { ProfileEditor } from './ui/ProfileEditor'
+import { SectionsEditor } from './ui/SectionsEditor'
 import { Vase3D } from './ui/Vase3D'
 import { ToolpathView } from './ui/ToolpathView'
 import { PreviewView } from './ui/PreviewView'
@@ -37,7 +38,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <Sidebar tp={tp} />
         <main className="relative order-first h-[44dvh] min-h-[260px] min-w-0 shrink-0 md:order-none md:h-auto md:min-h-0 md:flex-1 md:shrink">
-          {view === 'profile' && <ProfileEditor surface={surface} />}
+          {view === 'profile' && (project.design.source === 'loft' && project.design.loft ? <SectionsEditor loft={project.design.loft} /> : <ProfileEditor surface={surface} />)}
           {view === '3d' && <Vase3D project={deferred} surface={surface} />}
           {view === 'toolpath' && <ToolpathView project={deferred} tp={tp} />}
           {view === 'preview' && <PreviewView project={deferred} tp={tp} />}

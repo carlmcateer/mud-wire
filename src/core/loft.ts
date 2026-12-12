@@ -357,11 +357,13 @@ export interface LoftField {
 export const LOFT_A = 720
 export const LOFT_J = 400
 
-let cache: { key: string; field: LoftField } | null = null
+// A few recent fields: the editor (design size) and the surface (printed size) both ask for one on every change.
+const cache = new Map<string, LoftField>()
 
 export function buildLoftField(loft: LoftData, scale: number): LoftField {
   const key = JSON.stringify(loft) + '|' + scale
-  if (cache && cache.key === key) return cache.field
+  const hit = cache.get(key)
+  if (hit) return hit
   const A = LOFT_A
   const J = LOFT_J
   const deg = degreeFor(loft.continuity)
@@ -466,6 +468,63 @@ export function buildLoftField(loft: LoftData, scale: number): LoftField {
     foldZ,
     badSections: polar.flatMap((p, i) => (p.starShaped ? [] : [i])),
   }
-  cache = { key, field }
+  cache.set(key, field)
+  if (cache.size > 4) cache.delete(cache.keys().next().value!)
   return field
+}
+
+// --- Editing helpers ------------------------------------------------------------------------------------------------
+
+/** A section given a new shape: fresh control points, keeping their Z offsets when the count stays the same. */
+export function reshape(sec: LoftSection, shape: LoftShape, continuity: LoftContinuity): LoftSection {
+  if (shape.kind === 'custom') return { ...sec, shape }
+  const pts = shapePoints(shape, degreeFor(continuity))
+  const keep = pts.length === sec.points.length
+  return { ...sec, shape, points: pts.map((q, i) => ({ ...q, dz: keep ? sec.points[i].dz : 0 })) }
+}
+
+/** Scale a loft: fz on heights (and Z offsets), fr across. */
+export function scaleLoft(loft: LoftData, fz: number, fr: number): LoftData {
+  return {
+    ...loft,
+    sections: loft.sections.map((s) => ({
+      ...s,
+      z: s.z * fz,
+      shape: s.shape.kind === 'custom' ? s.shape : { ...s.shape, w: s.shape.w * fr, d: s.shape.d * fr },
+      points: s.points.map((q) => ({ x: round1(q.x * fr), y: round1(q.y * fr), dz: round1(q.dz * fz) })),
+      wave: { ...s.wave, amp: s.wave.amp * fz },
+    })),
+  }
+}
+
+/** Insert a control point at (x, y), between the two neighbouring points it sits nearest to. */
+export function insertPoint(sec: LoftSection, x: number, y: number): { section: LoftSection; index: number } {
+  const n = sec.points.length
+  let best = 0
+  let bestD = Infinity
+  for (let i = 0; i < n; i++) {
+    const a = sec.points[i]
+    const b = sec.points[(i + 1) % n]
+    const d = Math.hypot((a.x + b.x) / 2 - x, (a.y + b.y) / 2 - y)
+    if (d < bestD) (bestD = d), (best = i)
+  }
+  const a = sec.points[best]
+  const b = sec.points[(best + 1) % n]
+  const points = [...sec.points]
+  points.splice(best + 1, 0, { x: round1(x), y: round1(y), dz: round1((a.dz + b.dz) / 2) })
+  return { section: { ...sec, shape: { kind: 'custom' }, points }, index: best + 1 }
+}
+
+/** A new section halfway between section i and the next (or above the top one). */
+export function sectionAfter(loft: LoftData, i: number): LoftSection {
+  const s = loft.sections[i]
+  const next = loft.sections[i + 1]
+  const z = next ? (s.z + next.z) / 2 : s.z + 50
+  const copy: LoftSection = { ...s, z, points: s.points.map((q) => ({ ...q, dz: 0 })), tilt: { ...s.tilt, deg: 0 }, wave: { ...s.wave, amp: 0 } }
+  if (s.shape.kind !== 'custom' && next && next.shape.kind !== 'custom') {
+    const w = (s.shape.w + next.shape.w) / 2
+    const d = (s.shape.d + next.shape.d) / 2
+    return reshape(copy, { ...s.shape, w, d }, loft.continuity)
+  }
+  return copy
 }

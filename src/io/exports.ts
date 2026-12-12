@@ -172,25 +172,22 @@ export function vaseStl(surface: Surface, project: Project, size: ExportSize): U
   const pos: number[] = []
   const idx: number[] = []
   const vert = (x: number, y: number, z: number) => (pos.push(x * k, y * k, z * k), pos.length / 3 - 1)
-  const ring = (z: number, rOf: (t: number) => number) => {
+  // Rings climb to the rim at each angle (level, except on a non-planar loft): zOf(t) is the ring's height there.
+  const ring = (zOf: (t: number) => number, rOf: (t: number, z: number) => number) => {
     const start = pos.length / 3
     for (let i = 0; i < C; i++) {
       const t = (i / C) * Math.PI * 2
-      const r = rOf(t)
+      const z = zOf(t)
+      const r = rOf(t, z)
       vert(r * Math.cos(t), r * Math.sin(t), z)
     }
     return start
   }
   const outer: number[] = []
   const inner: number[] = []
-  for (let j = 0; j <= R; j++) {
-    const z = (H * j) / R
-    outer.push(ring(z, (t) => surface.radius(t, z) + half))
-  }
-  for (let j = 0; j <= R; j++) {
-    const z = floorZ + ((H - floorZ) * j) / R
-    inner.push(ring(z, (t) => Math.max(surface.radius(t, z) - half, 0.5)))
-  }
+  for (let j = 0; j <= R; j++) outer.push(ring((t) => (surface.topAt(t) * j) / R, (t, z) => surface.radius(t, z) + half))
+  for (let j = 0; j <= R; j++)
+    inner.push(ring((t) => floorZ + ((surface.topAt(t) - floorZ) * j) / R, (t, z) => Math.max(surface.radius(t, z) - half, 0.5)))
   const at = (row: number, i: number) => row + (i % C)
   for (let j = 0; j < R; j++)
     for (let i = 0; i < C; i++) {

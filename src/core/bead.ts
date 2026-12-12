@@ -32,6 +32,8 @@ export function buildBead(
   maxPoints = MAX_BEAD_POINTS,
   /** Colour of the move ending at point i (e.g. the flow heatmap). */
   pointColor?: (i: number) => [number, number, number],
+  /** Bead height at point i, if it varies (non-planar layers); otherwise `height` everywhere. */
+  heightAt?: (i: number) => number,
 ): BeadMesh {
   const n = tp.count
   const extruding = (i: number) => i > 0 && tp.kind[i] !== MoveKind.Travel && tp.e[i] > 0
@@ -96,7 +98,7 @@ export function buildBead(
       const sx = -ty
       const sy = tx
       const w = (tp.kind[pts[Math.min(pts.length - 1, q + 1)]] === MoveKind.Base ? baseWidth : wallWidth) / 2
-      const hh = height / 2
+      const hh = (heightAt ? heightAt(q === 0 ? pts[Math.min(pts.length - 1, 1)] : i) : height) / 2
       const cz = z - hh
       // A run's first point is where a travel ended: it takes the colour of the move leaving it.
       const rgb = pointColor ? pointColor(q === 0 ? pts[Math.min(pts.length - 1, 1)] : i) : null

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { buildBead } from '../core/bead'
 import { getPrinter } from '../core/printers'
-import type { Toolpath } from '../core/toolpath'
+import { MoveKind, type Toolpath } from '../core/toolpath'
 import type { Project } from '../core/types'
 import { PlaybackBar, usePlayback } from './Playback'
 import { Scene } from './Scene'
@@ -17,17 +17,21 @@ export const CLAY = { light: '#b8683a', dark: '#c47a4a' }
 export function useBeadGeometry(tp: Toolpath, project: Project, heat = false) {
   const { nozzle, baseSpacing, layerHeight } = project.print
   const print = project.print
+  const loft = project.design.source === 'loft'
   return useMemo(() => {
     let pointColor: ((i: number) => [number, number, number]) | undefined
-    if (heat) {
-      const flow = relativeFlow(tp, print)
+    const flow = heat || loft ? relativeFlow(tp, print) : null
+    if (heat && flow) {
       const c = new THREE.Color()
       pointColor = (i) => {
         c.setRGB(...flowColor(flow[i]), THREE.SRGBColorSpace)
         return [c.r, c.g, c.b]
       }
     }
-    const bead = buildBead(tp, nozzle, baseSpacing, layerHeight, undefined, pointColor)
+    // Non-planar loft: each bead is as tall as the gap down to the lap below (E follows it, so the flow does too).
+    const heightAt =
+      loft && flow ? (i: number) => (tp.kind[i] === MoveKind.Wall ? layerHeight * Math.min(Math.max(flow[i] || 1, 0.15), 3) : layerHeight) : undefined
+    const bead = buildBead(tp, nozzle, baseSpacing, layerHeight, undefined, pointColor, heightAt)
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(bead.position, 3))
     g.setAttribute('normal', new THREE.BufferAttribute(bead.normal, 3))
@@ -36,7 +40,7 @@ export function useBeadGeometry(tp: Toolpath, project: Project, heat = false) {
     g.computeBoundingSphere()
     return { geometry: g, drawUpTo: bead.drawUpTo, thinned: bead.thinned }
     // The flow settings only matter with the heatmap on (`heat && print` stays `false` otherwise).
-  }, [tp, nozzle, baseSpacing, layerHeight, heat, heat && print])
+  }, [tp, nozzle, baseSpacing, layerHeight, heat, loft, (heat || loft) && print])
 }
 
 export function PreviewView({ project, tp }: { project: Project; tp: Toolpath }) {

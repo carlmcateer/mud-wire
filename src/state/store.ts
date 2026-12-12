@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { defaultProject, MAX_ATTRACTORS, normalizeProject, sanitizePrint, sanitizeTexture, sanitizeTwist } from '../core/defaults'
-import type { Attractor, ControlPoint, Design, FormSource, MeshData, PrintSettings, Project, SectionData, TextureSettings, TwistSettings } from '../core/types'
+import type { Attractor, ControlPoint, Design, FormSource, LoftData, LoftSection, MeshData, PrintSettings, Project, SectionData, TextureSettings, TwistSettings } from '../core/types'
 import type { RawMesh } from '../import/mesh'
+import { defaultLoft, sanitizeLoft } from '../core/loft'
 
 export type View = 'profile' | '3d' | 'toolpath' | 'preview'
 export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base' | 'review'
@@ -73,6 +74,13 @@ interface State {
   addPoint: (p: { z: number; r: number }) => void
   deletePoint: (i: number) => void
   setSource: (s: FormSource) => void
+  /** Non-planar loft: the selected section and control point (in the Sections editor). */
+  loftSel: number
+  loftPoint: number | null
+  setLoftSel: (i: number) => void
+  setLoftPoint: (i: number | null) => void
+  setLoft: (l: LoftData) => void
+  updateSection: (i: number, p: Partial<LoftSection>) => void
   setSection: (s: SectionData | null) => void
   setMesh: (m: MeshData | null) => void
   setPendingMesh: (m: RawMesh | null) => void
@@ -132,7 +140,7 @@ try {
 
 export const useStore = create<State>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       project: defaultProject(),
       view: 'profile',
       sidebarTab: 'start',
@@ -228,8 +236,27 @@ export const useStore = create<State>()(
         set((s) => {
           const d = s.project.design
           if ((source === 'section' && !d.section) || (source === 'mesh' && !d.mesh)) return {}
-          return { project: { ...s.project, design: { ...d, source } } }
+          const loft = source === 'loft' && !d.loft ? defaultLoft() : d.loft
+          return { project: { ...s.project, design: { ...d, source, loft } } }
         }),
+      loftSel: 0,
+      loftPoint: null,
+      setLoftSel: (loftSel) => set({ loftSel, loftPoint: null }),
+      setLoftPoint: (loftPoint) => set({ loftPoint }),
+      setLoft: (l) =>
+        set((s) => {
+          const loft = sanitizeLoft(l)
+          if (!loft) return {}
+          return {
+            project: { ...s.project, design: { ...s.project.design, loft } },
+            loftSel: Math.min(s.loftSel, loft.sections.length - 1),
+          }
+        }),
+      updateSection: (i, p) => {
+        const loft = get().project.design.loft
+        if (!loft || !loft.sections[i]) return
+        get().setLoft({ ...loft, sections: loft.sections.map((sec, j) => (j === i ? { ...sec, ...p } : sec)) })
+      },
       setSection: (section) =>
         set((s) => {
           const d = s.project.design

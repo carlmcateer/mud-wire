@@ -281,6 +281,41 @@ export const HELP = {
     body: 'Start from an STL or STEP model. It is centred, stood on the bed and sliced into one outer wall; size and shrinkage still apply.',
     docs: 'advanced#imports',
   },
+  'start.loft': {
+    title: 'Non-planar loft (experimental)',
+    body: 'Build the vase from sections stacked up its height, whose points can also move up and down. The spiral follows them, so layers tilt and change thickness round the vase; the clay follows the thickness.',
+    docs: 'non-planar#loft',
+  },
+  'loft.continuity': {
+    title: 'Smoothness (G1 / G2 / G3)',
+    body: 'How smoothly each section curve closes and the loft passes up through the sections: G1 keeps tangents, G2 curvature, G3 the change of curvature too. Higher is softer, but can swing further between sections.',
+    docs: 'non-planar#smoothness',
+  },
+  'loft.sections': {
+    title: 'Sections',
+    body: 'The curves the loft passes through, from the bed up. Pick one here or in the side view; drag it up or down there. The bottom section always lies flat on the bed.',
+    docs: 'non-planar#sections',
+  },
+  'loft.shape': {
+    title: 'Section shape',
+    body: 'Start the picked section from an ellipse, a rounded polygon or a squircle, then size it. Dragging a control point in the top view makes it a custom shape.',
+    docs: 'non-planar#shapes',
+  },
+  'loft.tilt': {
+    title: 'Tilt',
+    body: 'Slants the whole section like a tilted plane: it rises by this angle towards the direction you set. Layers between it and its neighbours tilt gradually.',
+    docs: 'non-planar#tilt-wave',
+  },
+  'loft.wave': {
+    title: 'Wave',
+    body: 'Lifts and lowers the section round the vase: 2 waves make a saddle, more a crown. Amplitude is the rise above (and fall below) the section height.',
+    docs: 'non-planar#tilt-wave',
+  },
+  'loft.maxSlope': {
+    title: 'Max tilt',
+    body: 'Warn when a lap tilts more than this along its path: steep laps can bring the side of the nozzle down onto the clay below. Set it from a test on your printer.',
+    docs: 'non-planar#limits',
+  },
 
   // Form
   'form.weight': {

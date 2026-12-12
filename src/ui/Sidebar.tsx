@@ -1,5 +1,5 @@
 import { Download, Flame, FileArchive, FileText, Route, Cylinder } from 'lucide-react'
-import { Layers, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw, Link, Unlink, ClipboardCheck, FileDown, Clapperboard, AlertTriangle, OctagonAlert, Loader2 } from 'lucide-react'
+import { Layers, Layers3, Printer, Settings2, Spline, Waves, Plus, Trash2, Ruler, CircleDot, FolderOpen, Save, Upload, X, Shapes, Box, RotateCw, Link, Unlink, ClipboardCheck, FileDown, Clapperboard, AlertTriangle, OctagonAlert, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ACCEPT, pickFile, saveSession } from './files'
 import { PRESETS, DEFAULT_END_GCODE, DEFAULT_START_GCODE, NOZZLE_PRESETS, defaultDesign, defaultPrint, nozzlePreset } from '../core/defaults'
@@ -14,6 +14,8 @@ import { TEXTURES } from '../core/textures'
 import { useStore, type SidebarTab } from '../state/store'
 import { Adv, Button, Check, ComingSoon, NumberField, Row, Section, Segmented, useAdvanced } from './controls'
 import { AttractorsPanel } from './AttractorsPanel'
+import { LoftPanel } from './LoftPanel'
+import { scaleLoft } from '../core/loft'
 import { HelpInfo, HelpTip, helpHover } from './HelpCard'
 import type { HelpId } from '../help/topics'
 import { VideoPanel } from './VideoPanel'
@@ -41,6 +43,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
   const tab = useStore((s) => s.sidebarTab)
   const setSidebarTab = useStore((s) => s.setSidebarTab)
   const meshMode = design.source === 'mesh'
+  const loftMode = design.source === 'loft' && !!design.loft
   const aspectLock = useStore((s) => s.aspectLock)
   const setAspectLock = useStore((s) => s.setAspectLock)
   const bubbleLock = useStore((s) => s.bubbleLock)
@@ -55,11 +58,15 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
   const surface = useMemo(() => makeSurface(project), [project])
   const shrinkScale = surface.scale
   // Fired (design) size: the profile's, or the imported mesh's.
-  const fired = meshMode ? { h: surface.height / shrinkScale, d: (2 * surface.maxR) / shrinkScale } : { h: height, d: maxR * 2 }
+  const fired = meshMode || loftMode ? { h: surface.height / shrinkScale, d: (2 * surface.maxR) / shrinkScale } : { h: height, d: maxR * 2 }
   /** Scale the form: fz on height, fr on radius. */
   const resize = (fz: number, fr: number) => {
     if (meshMode && design.mesh) {
       updateDesign({ mesh: { ...design.mesh, height: design.mesh.height * fz, scaleR: (design.mesh.scaleR ?? 1) * fr } })
+      return
+    }
+    if (loftMode && design.loft) {
+      useStore.getState().setLoft(scaleLoft(design.loft, fz, fr))
       return
     }
     setPoints(pts.map((p) => ({ ...p, z: p.z * fz, r: p.r * fr })))
@@ -116,6 +123,16 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
             onSelect={() => (design.mesh ? useStore.getState().setSource('mesh') : pickFile(ACCEPT.mesh))}
             onUpload={() => pickFile(ACCEPT.mesh)}
             onRemove={() => useStore.getState().setMesh(null)}
+          />
+          </Adv>
+          <Adv inUse={design.source === 'loft'}>
+          <SourceCard
+            active={design.source === 'loft'}
+            icon={<Layers3 size={15} />}
+            title="Non-planar loft · experimental"
+            help="start.loft"
+            detail={design.loft ? `${design.loft.sections.length} sections; layers tilt and vary` : 'Sections whose points move up and down'}
+            onSelect={() => useStore.getState().setSource('loft')}
           />
           </Adv>
           <p className="pt-1 text-[11px] leading-snug text-muted">Tip: you can also drag files onto the window.</p>
@@ -189,6 +206,10 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         />
       </Section>
 
+      {loftMode && design.loft ? (
+        <LoftPanel loft={design.loft} />
+      ) : (
+        <>
       <Section
         title={design.source === 'section' ? 'Shape · guide curve' : 'Shape'}
         icon={<Spline size={15} />}
@@ -299,6 +320,8 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
 
         </>
       )}
+        </>
+      )}
       {tab === 'texture' && (
         <>
       <Section title="Surface texture" icon={<Waves size={15} />} help="texture.waves">
@@ -388,7 +411,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           hint="Points around each lap of the wall. Fine textures need more (about 5 per wave)." />
         </Adv>
       </Section>
-      <AttractorsPanel height={fired.h} maxR={fired.d / 2} />
+      {!loftMode && <AttractorsPanel height={fired.h} maxR={fired.d / 2} />}
 
         </>
       )}
@@ -443,12 +466,16 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       </Section>
 
       <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} help="slice.k"
-        advanced={{ inUse: print.extrusionK !== ref.extrusionK || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
+        advanced={{ inUse: print.extrusionK !== ref.extrusionK || (loftMode && print.maxSlope !== ref.maxSlope) || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
           || print.startGcode !== DEFAULT_START_GCODE || print.endGcode !== DEFAULT_END_GCODE }}>
         <NumberField label="Extrusion calibration (k)" help="slice.k" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
           onChange={(v) => updatePrint({ extrusionK: v })}
           hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
         <CalibrateFromPrinter k={print.extrusionK} onApply={(k) => updatePrint({ extrusionK: k })} />
+        {loftMode && (
+          <NumberField label="Max tilt" help="loft.maxSlope" unit="°" value={print.maxSlope} min={1} max={60} step={1} slider={false}
+            onChange={(v) => updatePrint({ maxSlope: v })} hint="Non-planar loft: warn when a lap tilts more than this." />
+        )}
         <NumberField label="Travel feedrate" help="slice.travel" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Origin X" help="slice.origin" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />

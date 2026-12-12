@@ -16,10 +16,12 @@ export function buildVaseGeometry(surface: Surface, project: Project) {
   const { originX: ox, originY: oy } = project.print
   const pos = new Float32Array((rows + 1) * (cols + 1) * 3)
   let k = 0
+  // Rows run up to the rim at each angle (level, except on a non-planar loft).
+  const tops = Array.from({ length: cols + 1 }, (_, i) => surface.topAt(((i % cols) / cols) * Math.PI * 2))
   for (let j = 0; j <= rows; j++) {
-    const z = (H * j) / rows
     for (let i = 0; i <= cols; i++) {
       const a = (i / cols) * Math.PI * 2
+      const z = (tops[i] * j) / rows
       const r = surface.radius(a % (Math.PI * 2), z)
       pos[k++] = ox + r * Math.cos(a)
       pos[k++] = z

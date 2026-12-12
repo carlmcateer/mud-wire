@@ -44,6 +44,14 @@ The data flows in one direction:
   - `src/io/summary.ts`;
   - `src/io/report.ts`, the PDF via lazy-loaded jsPDF, rendered offscreen with three.js.
 
+### Non-planar loft (experimental, `non-planar` branch)
+
+- `design.source === 'loft'` with `design.loft` (`LoftData`): closed section curves stacked up the vase. Each section has control points `{x, y, dz}` (closed periodic B-splines), a `shape` they came from, and `tilt` / `wave` Z tools. `src/core/loft.ts` holds the geometry; the bottom section is forced flat by `sanitizeLoft`.
+- `buildLoftField` lofts the sections into two grids over (angle, t): radius and height. The loft passes through every section (global B-spline interpolation), with degree `continuity + 1` (G1/G2/G3).
+- `makeSurface` still gives `radius(θ, z)` for loft designs (by inverting t), so the base, views and exports work. It also sets `surface.loft` and `surface.loftRadius`. `surface.topAt(θ)` is the rim height (uneven on a loft; views and STL follow it).
+- `generateToolpath` walks a loft wall in (θ, t), not (θ, z): E per mm × (gap down to the lap below / layer height). So the flow heatmap shows layer thickness.
+- **Preview site.** Pushing the `non-planar` branch re-runs main's deploy, which builds this branch into `/preview/` (see `.github/workflows/preview.yml` on the branch and the preview steps in main's `deploy.yml`). The preview build (`__PREVIEW__`) saves under its own localStorage key.
+
 ### State
 
 `src/state/store.ts` is a zustand store persisted to localStorage under key **`mud-wire-v1`** (migrated from `mud-path-v1`).
