@@ -5,6 +5,7 @@ import type { Attractor, ControlPoint, Design, FormSource, LoftData, LoftSection
 import type { RawMesh } from '../import/mesh'
 import { defaultLoft, sanitizeLoft } from '../core/loft'
 import type { PointRef } from '../core/loftEdit'
+import { FLOW_RANGES, type FlowRange } from '../core/flow'
 
 export type View = 'profile' | '3d' | 'toolpath' | 'preview'
 export type SidebarTab = 'start' | 'form' | 'texture' | 'wall' | 'base' | 'review'
@@ -45,6 +46,9 @@ interface State {
   showcase: boolean
   /** Colour the Toolpath and Preview views by flow (not persisted). */
   flowHeatmap: boolean
+  /** The heatmap's colour range: fitted to the print, or a fixed ±10 / 25 / 50 %. */
+  flowRange: FlowRange
+  setFlowRange: (r: FlowRange) => void
   theme: ThemeMode
   /** Simple hides the expert controls (they keep their values). */
   uiMode: UiMode
@@ -154,6 +158,8 @@ export const useStore = create<State>()(
       setBubbleLock: (bubbleLock) => set({ bubbleLock }),
       showcase: false,
       flowHeatmap: false,
+      flowRange: 'auto',
+      setFlowRange: (flowRange) => set({ flowRange }),
       theme: 'system',
       uiMode: 'simple',
       setUiMode: (uiMode) => set({ uiMode }),
@@ -298,12 +304,12 @@ export const useStore = create<State>()(
       name: STORAGE_KEY,
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips, flowRange: s.flowRange }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
-        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, project: normalizeProject(p.project) }
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, flowRange: FLOW_RANGES.includes(p.flowRange as FlowRange) ? (p.flowRange as FlowRange) : 'auto', project: normalizeProject(p.project) }
       },
     },
   ),

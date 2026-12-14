@@ -483,7 +483,7 @@ export const HELP = {
   // Review
   'review.heatmap': {
     title: 'Flow heatmap',
-    body: 'Colours the Toolpath and Preview views by flow compared with a normal wall bead: blue is less clay, green normal, red more.',
+    body: 'Colours the Toolpath and Preview views by flow compared with a normal wall bead: blue is less clay, green normal, red more. Auto fits the colours to this print, so small differences show; ±10/25/50 % fix the range to compare designs.',
     docs: 'advanced#review',
   },
   'review.modelSize': {

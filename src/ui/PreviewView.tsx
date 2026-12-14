@@ -6,7 +6,8 @@ import { MoveKind, type Toolpath } from '../core/toolpath'
 import type { Project } from '../core/types'
 import { PlaybackBar, usePlayback } from './Playback'
 import { Scene } from './Scene'
-import { flowColor, relativeFlow } from '../core/flow'
+import { flowColor } from '../core/flow'
+import { useFlowScale } from './useFlowScale'
 import { useStore } from '../state/store'
 import { FlowLegend } from './FlowLegend'
 import { useResolvedTheme } from './theme'
@@ -18,13 +19,13 @@ export function useBeadGeometry(tp: Toolpath, project: Project, heat = false) {
   const { nozzle, baseSpacing, layerHeight } = project.print
   const print = project.print
   const loft = project.design.source === 'loft'
-  return useMemo(() => {
+  const { flow, span } = useFlowScale(tp, print, heat || loft)
+  const geo = useMemo(() => {
     let pointColor: ((i: number) => [number, number, number]) | undefined
-    const flow = heat || loft ? relativeFlow(tp, print) : null
     if (heat && flow) {
       const c = new THREE.Color()
       pointColor = (i) => {
-        c.setRGB(...flowColor(flow[i]), THREE.SRGBColorSpace)
+        c.setRGB(...flowColor(flow[i], span), THREE.SRGBColorSpace)
         return [c.r, c.g, c.b]
       }
     }
@@ -39,8 +40,8 @@ export function useBeadGeometry(tp: Toolpath, project: Project, heat = false) {
     g.setIndex(new THREE.BufferAttribute(bead.index, 1))
     g.computeBoundingSphere()
     return { geometry: g, drawUpTo: bead.drawUpTo, thinned: bead.thinned }
-    // The flow settings only matter with the heatmap on (`heat && print` stays `false` otherwise).
-  }, [tp, nozzle, baseSpacing, layerHeight, heat, loft, (heat || loft) && print])
+  }, [tp, nozzle, baseSpacing, layerHeight, heat, loft, flow, heat && span])
+  return { ...geo, span }
 }
 
 export function PreviewView({ project, tp }: { project: Project; tp: Toolpath }) {
@@ -48,7 +49,7 @@ export function PreviewView({ project, tp }: { project: Project; tp: Toolpath })
   const printer = getPrinter(project.design.printerId)
   const pb = usePlayback(tp)
   const heat = useStore((s) => s.flowHeatmap)
-  const { geometry, drawUpTo, thinned } = useBeadGeometry(tp, project, heat)
+  const { geometry, drawUpTo, thinned, span } = useBeadGeometry(tp, project, heat)
   useEffect(() => () => geometry.dispose(), [geometry])
 
   const upto = Math.max(0, Math.min(pb.upto, tp.count - 1))
@@ -74,7 +75,7 @@ export function PreviewView({ project, tp }: { project: Project; tp: Toolpath })
         )}
       </Scene>
       <PlaybackBar pb={pb} tp={tp} layerHeight={project.print.layerHeight} />
-      {heat && <FlowLegend />}
+      {heat && <FlowLegend span={span} />}
       <div className={`pointer-events-none absolute left-4 top-4 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur ${heat ? 'hidden md:block' : ''}`}>
         Printed clay · {project.print.nozzle} mm bead × {project.print.layerHeight} mm layers
         {thinned && ' · simplified for display'}

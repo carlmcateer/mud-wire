@@ -89,7 +89,8 @@ softer but can overshoot between widely different sections. G3 needs at least 5 
 
 - **Layer thickness.** Layers thinner than 40 % or thicker than 160 % of the layer height get a warning: thin ones
   may not stick, thick ones need more clay than the nozzle lays well. Turn on the **flow heatmap** (Review → Inspect)
-  to see where: with a loft it shows the layer thickness round every lap.
+  to see where: with a loft it shows the layer thickness round every lap. Its **Auto** range fits the colours to your
+  loft, so a few per cent of difference shows; pick **±50 %** for a coarser view that's the same for every design.
 - **Tilt.** Laps that tilt more than **Max tilt** (Slicing → Advanced, 15° to start with) get a warning: the side
   of the nozzle may touch the clay below.
 - **Folding back.** If one section's offsets reach past the next section's height, the layers would fold back on

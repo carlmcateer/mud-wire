@@ -131,6 +131,10 @@ printer needs it.
 
 - **Flow heatmap** colours the Toolpath and Preview views by flow compared with a normal wall bead: blue is less clay,
   green normal, red more. It shows the base flow, the thin first layer and the wall's start ramp and rim taper.
+  The colours use a log scale centred on 100 %, so half and double the clay are equally far from green. The buttons
+  under the key set its range: **Auto** fits it to the wall of this print (at least ±5 %, ignoring the start ramp and
+  rim taper), so even small differences show; **±10 %**, **±25 %** and **±50 %** fix it, so two designs can be compared.
+  Anything beyond the range takes the end colour.
 - **Model size** chooses whether the DXF and STL files are at the printed (larger) size or the fired size. G-code is
   always the printed size.
 - **Toolpath (DXF)**: the nozzle path as 3D lines, for CAD programs such as Rhino.

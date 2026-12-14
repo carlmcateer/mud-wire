@@ -2,7 +2,8 @@ import DxfParser from 'dxf-parser'
 import { describe, expect, it } from 'vitest'
 import { beadStl, toolpathDxf, vaseStl } from '../io/exports'
 import { defaultProject, normalizeProject, nozzlePreset } from './defaults'
-import { flowColor, relativeFlow } from './flow'
+import { defaultLoft } from './loft'
+import { autoFlowSpan, flowAt, flowColor, MIN_AUTO_SPAN, relativeFlow } from './flow'
 import { makeSurface } from './surface'
 import { generateToolpath, MoveKind } from './toolpath'
 import type { Project } from './types'
@@ -133,6 +134,36 @@ describe('flow heatmap', () => {
     expect(g1).toBeGreaterThan(r1)
     const [r2, g2] = flowColor(2)
     expect(r2).toBeGreaterThan(g2)
+  })
+
+  it('log scale: half and double the clay are equally far from green, and the span sets the range', () => {
+    const lo = flowColor(1 / 1.2, 0.2)
+    const hi = flowColor(1.2, 0.2)
+    expect(lo).toEqual(flowColor(0, 0.2)) // the blue end
+    expect(hi).toEqual(flowColor(9, 0.2)) // the red end
+    // A 5 % change is barely visible on a ±50 % range but clearly coloured on ±10 %.
+    const g = flowColor(1)
+    const d = (c: number[]) => Math.hypot(c[0] - g[0], c[1] - g[1], c[2] - g[2])
+    expect(d(flowColor(1.05, 0.1))).toBeGreaterThan(3 * d(flowColor(1.05, 0.5)))
+    expect(flowAt(-1, 0.25)).toBeCloseTo(0.8)
+    expect(flowAt(1, 0.25)).toBeCloseTo(1.25)
+  })
+
+  it('auto range: a plain wall stays at the ±5 % minimum, ignoring the start ramp and rim taper', () => {
+    const p = cyl()
+    const tp = generateToolpath(p)
+    expect(autoFlowSpan(tp, relativeFlow(tp, p.print), p.print.pointsPerRev)).toBeCloseTo(MIN_AUTO_SPAN)
+  })
+
+  it('auto range fits a loft wall whose layers vary', () => {
+    const p = cyl()
+    p.design.source = 'loft'
+    p.design.loft = defaultLoft()
+    const tp = generateToolpath(p)
+    const rel = relativeFlow(tp, p.print)
+    const span = autoFlowSpan(tp, rel, p.print.pointsPerRev)
+    expect(span).toBeGreaterThan(MIN_AUTO_SPAN)
+    expect(span).toBeLessThan(0.5)
   })
 })
 
