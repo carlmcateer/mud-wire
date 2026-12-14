@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { HELP } from './topics'
+import { changelogAnchor, WHATS_NEW } from './whatsNew'
+import { APP_VERSION } from '../core/gcode'
 
 /** Heading ids in a docs page: explicit {#id} anchors. */
 function anchors(page: string): Set<string> {
@@ -26,9 +28,15 @@ describe('help topics', () => {
   })
 
   it('every <Clip> in the docs names a topic with a clip', () => {
-    for (const page of ['form', 'texture', 'slicing', 'base', 'review-and-export', 'advanced']) {
+    for (const page of ['getting-started', 'form', 'texture', 'slicing', 'base', 'review-and-export', 'advanced']) {
       const md = readFileSync(new URL(`../../docs/${page}.md`, import.meta.url), 'utf8')
       for (const m of md.matchAll(/<Clip id="([^"]+)"/g)) expect((HELP as Record<string, { clip?: boolean }>)[m[1]]?.clip, m[1]).toBe(true)
     }
+  })
+
+  it("the welcome screen's highlights are for this version, with a changelog entry", () => {
+    expect(WHATS_NEW.version).toBe(APP_VERSION)
+    expect(anchors('changelog').has(changelogAnchor(APP_VERSION))).toBe(true)
+    expect(WHATS_NEW.bullets.length).toBeGreaterThan(0)
   })
 })

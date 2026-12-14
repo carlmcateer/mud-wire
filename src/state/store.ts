@@ -56,6 +56,12 @@ interface State {
   /** Hover cards (and ⓘ buttons on touch screens) that explain each control. */
   helpTips: boolean
   setHelpTips: (on: boolean) => void
+  /** The welcome screen stays hidden until this time (epoch ms; 0 = show it on every visit). */
+  welcomeSnoozeUntil: number
+  setWelcomeSnoozeUntil: (t: number) => void
+  /** The welcome screen is open (not persisted). */
+  welcomeOpen: boolean
+  setWelcomeOpen: (open: boolean) => void
   selected: number | null
   /** Id of the texture attractor being edited (not persisted). */
   selectedAttractor: string | null
@@ -147,6 +153,23 @@ try {
   /* storage unavailable */
 }
 
+/** Whether this browser had saved work when the page loaded (a first visit has none). */
+export const HAD_SAVED_WORK = (() => {
+  try {
+    return typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return false
+  }
+})()
+
+export const DAY_MS = 24 * 60 * 60 * 1000
+/** The welcome snooze: a time no more than a day ahead, or 0. */
+export function sanitizeSnooze(t: unknown, now = Date.now()): number {
+  return typeof t === 'number' && Number.isFinite(t) && t > now ? Math.min(t, now + DAY_MS) : 0
+}
+/** `?nowelcome` in the address skips the welcome screen (for testing and screenshots). */
+const NO_WELCOME = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nowelcome')
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
@@ -165,6 +188,10 @@ export const useStore = create<State>()(
       setUiMode: (uiMode) => set({ uiMode }),
       helpTips: true,
       setHelpTips: (helpTips) => set({ helpTips }),
+      welcomeSnoozeUntil: 0,
+      setWelcomeSnoozeUntil: (t) => set({ welcomeSnoozeUntil: sanitizeSnooze(t) }),
+      welcomeOpen: !NO_WELCOME,
+      setWelcomeOpen: (welcomeOpen) => set({ welcomeOpen }),
       selected: null,
       selectedAttractor: null,
       pendingMesh: null,
@@ -304,12 +331,12 @@ export const useStore = create<State>()(
       name: STORAGE_KEY,
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips, flowRange: s.flowRange }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips, flowRange: s.flowRange, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
-        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, flowRange: FLOW_RANGES.includes(p.flowRange as FlowRange) ? (p.flowRange as FlowRange) : 'auto', project: normalizeProject(p.project) }
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, welcomeSnoozeUntil: sanitizeSnooze(p.welcomeSnoozeUntil), welcomeOpen: !NO_WELCOME && sanitizeSnooze(p.welcomeSnoozeUntil) === 0, flowRange: FLOW_RANGES.includes(p.flowRange as FlowRange) ? (p.flowRange as FlowRange) : 'auto', project: normalizeProject(p.project) }
       },
     },
   ),

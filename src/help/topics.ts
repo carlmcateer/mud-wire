@@ -44,6 +44,12 @@ export const HELP = {
     body: 'Downloads the file for the printer. Its name has no spaces or brackets (the WASP rejects those), ending in the date and time.',
     docs: 'review-and-export#gcode',
   },
+  'welcome.overview': {
+    title: 'From profile to print',
+    body: 'Shape the profile, add texture, slice it into one spiral on a solid base, then preview and export the G-code.',
+    clip: true,
+    docs: 'getting-started',
+  },
   'ui.mode': {
     title: 'Simple and Advanced',
     body: 'Simple shows what a first vase needs. Advanced shows every control. A hidden setting that has been changed stays visible, tagged Advanced, so nothing changes the print out of sight.',
@@ -65,6 +71,7 @@ export const HELP = {
   'start.printer': {
     title: 'Printer',
     body: 'Sets the build volume Mud Wire checks your vase against, and the printer the G-code is written for.',
+    clip: true,
     docs: 'getting-started#printer',
   },
 
@@ -517,11 +524,15 @@ export type HelpId = keyof typeof HELP
 
 export const DOCS_LIVE = 'https://carlmcateer.github.io/mud-wire/docs/'
 
-/** The docs page for a topic. The dev server doesn't serve /docs, so in dev it points to the live site. */
-export function docsUrl(id: HelpId): string {
-  const [page, anchor] = HELP[id].docs.split('#')
+/** A docs page, e.g. 'changelog#v0-12-0'. The dev server doesn't serve /docs, so in dev it points to the live site. */
+export function docsPageUrl(page = ''): string {
   const base = import.meta.env.DEV ? DOCS_LIVE : `${import.meta.env.BASE_URL}docs/`
-  return `${base}${page}${anchor ? `#${anchor}` : ''}`
+  return `${base}${page}`
+}
+
+/** The docs page for a topic. */
+export function docsUrl(id: HelpId): string {
+  return docsPageUrl(HELP[id].docs)
 }
 
 /** Where a topic's clip and poster are served. */

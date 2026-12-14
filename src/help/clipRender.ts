@@ -14,6 +14,11 @@ import { createShowcaseScene } from '../ui/showcaseScene'
 
 export const CLIP_W = 480
 export const CLIP_H = 320
+/** Size of the clip being rendered (a sequence can be larger than a help clip). */
+let W = CLIP_W
+let Hc = CLIP_H
+/** Height of the picture above the step chips (all of it when there are none). */
+let Hv = CLIP_H
 const FPS = 24
 const BG = '#0b0b0d'
 
@@ -50,6 +55,8 @@ export interface ClipSpec {
   maxZ?: number
   /** Profile view: the index of the control point to highlight. */
   highlight?: number
+  /** Draw a printer's build volume (a wire cylinder), green while the vase fits and red when it doesn't. */
+  volume?: { diameter: number; height: number }
 }
 
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
@@ -212,16 +219,14 @@ function build(view: ClipView, p: Project, spec: ClipSpec): Built {
 // --- Profile view, drawn in 2D -------------------------------------------------------------------------------
 
 function drawProfile(ctx: CanvasRenderingContext2D, p: Project, frame: { H: number; R: number }, highlight?: number) {
-  const W = CLIP_W
-  const Hc = CLIP_H
   ctx.fillStyle = BG
-  ctx.fillRect(0, 0, W, Hc)
+  ctx.fillRect(0, 0, W, Hv)
   const scale = 1 / (1 - p.design.shrinkage / 100)
   const lut = buildProfile(p.design.points, 300)
   const pad = 30
-  const k = Math.min((Hc - 2 * pad) / (frame.H * 1.02), (W - 2 * pad) / (frame.R * 2 * 1.05))
+  const k = Math.min((Hv - 2 * pad) / (frame.H * 1.02), (W - 2 * pad) / (frame.R * 2 * 1.05))
   const cx = W / 2
-  const by = Hc - pad + 6
+  const by = Hv - pad + 6
   const X = (r: number) => cx + r * k
   const Y = (z: number) => by - z * k
   // Grid.
@@ -287,14 +292,64 @@ function drawProfile(ctx: CanvasRenderingContext2D, p: Project, frame: { H: numb
 
 function drawCaption(ctx: CanvasRenderingContext2D, text: string) {
   if (!text) return
-  ctx.font = '600 15px system-ui, -apple-system, "Segoe UI", sans-serif'
+  const k = W / CLIP_W
+  ctx.font = `600 ${Math.round(15 * k)}px system-ui, -apple-system, "Segoe UI", sans-serif`
   const w = ctx.measureText(text).width
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.beginPath()
-  ctx.roundRect(12, 12, w + 20, 28, 8)
+  ctx.roundRect(12 * k, 12 * k, w + 20 * k, 28 * k, 8 * k)
   ctx.fill()
   ctx.fillStyle = '#f5f5f4'
-  ctx.fillText(text, 22, 31)
+  ctx.fillText(text, 22 * k, 31 * k)
+}
+
+/** Step chips along the bottom edge, the current one in orange. */
+function drawChips(ctx: CanvasRenderingContext2D, chips: string[], current: number) {
+  const k = W / CLIP_W
+  ctx.font = `600 ${Math.round(11 * k)}px system-ui, -apple-system, "Segoe UI", sans-serif`
+  const pad = 9 * k
+  const gap = 6 * k
+  const h = 20 * k
+  const labels = chips.map((c, i) => `${i + 1} ${c}`)
+  const widths = labels.map((l) => ctx.measureText(l).width + pad * 2)
+  let x = (W - widths.reduce((a, b) => a + b, 0) - gap * (chips.length - 1)) / 2
+  const y = Hc - h - 10 * k
+  labels.forEach((l, i) => {
+    ctx.fillStyle = i === current ? '#ea580c' : 'rgba(0,0,0,0.55)'
+    ctx.beginPath()
+    ctx.roundRect(x, y, widths[i], h, h / 2)
+    ctx.fill()
+    ctx.fillStyle = i === current ? '#fff' : i < current ? 'rgba(245,245,244,0.75)' : 'rgba(245,245,244,0.45)'
+    ctx.fillText(l, x + pad, y + h * 0.68)
+    x += widths[i] + gap
+  })
+}
+
+/** A printer's build volume as a wire cylinder on the bed. */
+function buildVolume(diameter: number, height: number) {
+  const r = diameter / 2
+  const pts: number[] = []
+  const n = 96
+  for (const y of [0, height])
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2
+      const a1 = ((i + 1) / n) * Math.PI * 2
+      pts.push(r * Math.cos(a0), y, r * Math.sin(a0), r * Math.cos(a1), y, r * Math.sin(a1))
+    }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2
+    pts.push(r * Math.cos(a), 0, r * Math.sin(a), r * Math.cos(a), height, r * Math.sin(a))
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+  const mat = new THREE.LineBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.7 })
+  const group = new THREE.Group()
+  group.add(new THREE.LineSegments(geo, mat))
+  return {
+    group,
+    setFits: (fits: boolean) => mat.color.set(fits ? '#4ade80' : '#f87171'),
+    dispose: () => (geo.dispose(), mat.dispose()),
+  }
 }
 
 // --- Rendering ---------------------------------------------------------------------------------------------------
@@ -319,18 +374,34 @@ function stateAt(spec: ClipSpec, t: number, T: number): { p: Project; u: number;
 }
 
 export async function renderClip(spec: ClipSpec): Promise<RenderedClip> {
+  return renderSequence([spec])
+}
+
+export interface SequenceOptions {
+  width?: number
+  height?: number
+  bitrate?: number
+  /** Labels drawn as chips along the bottom, one per segment, the current one lit. */
+  chips?: string[]
+  /** Poster frame: [segment index, fraction through it]. */
+  poster?: [number, number]
+}
+
+/** One or more clip specs played back to back into a single video (the welcome overview is five). */
+export async function renderSequence(specs: ClipSpec[], opts: SequenceOptions = {}): Promise<RenderedClip> {
   const mb = await import('mediabunny')
-  const T = spec.seconds ?? 4
-  const frames = Math.round(T * FPS)
+  W = opts.width ?? CLIP_W
+  Hc = opts.height ?? CLIP_H
+  Hv = opts.chips ? Hc - Math.round((40 * W) / CLIP_W / 2) * 2 : Hc
 
   const canvas = document.createElement('canvas')
-  canvas.width = CLIP_W
-  canvas.height = CLIP_H
+  canvas.width = W
+  canvas.height = Hc
   const ctx = canvas.getContext('2d')!
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.setPixelRatio(2)
-  renderer.setSize(CLIP_W, CLIP_H, false)
+  renderer.setSize(W, Hv, false)
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(BG)
   scene.add(new THREE.HemisphereLight('#ffffff', '#1d1d22', 1.4))
@@ -339,74 +410,110 @@ export async function renderClip(spec: ClipSpec): Promise<RenderedClip> {
   const fill = new THREE.DirectionalLight('#ffffff', 0.5)
   fill.position.set(-400, 200, -300)
   scene.add(key, fill)
-  const camera = new THREE.PerspectiveCamera(30, CLIP_W / CLIP_H, 1, 50000)
-
-  // Frame every state the same way, so a growing vase visibly grows: fit the largest.
-  const states = spec.steps ?? (spec.at ? [spec.at(0), spec.at(1)] : [spec.project!])
-  const frame = { H: 1, R: 1 }
-  for (const p of states) {
-    const s = makeSurface(p)
-    frame.H = Math.max(frame.H, s.height)
-    frame.R = Math.max(frame.R, s.maxR + (p.print.baseMode === 'oversized' && p.print.baseLayers > 0 ? p.print.baseMargin : 0))
-  }
-  // Profile clips are drawn at fired (design) size.
-  const profileFrame = { H: 1, R: 1 }
-  for (const p of states) {
-    const lut = buildProfile(p.design.points, 200)
-    const sc = 1 / (1 - p.design.shrinkage / 100)
-    profileFrame.H = Math.max(profileFrame.H, lut.height * sc)
-    profileFrame.R = Math.max(profileFrame.R, lut.maxR * sc)
-  }
-
-  const cache = new Map<string, Built>()
-  let shown: Built | null = null
-  const cam = spec.camera ?? {}
+  const camera = new THREE.PerspectiveCamera(30, W / Hv, 1, 50000)
 
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() })
-  const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: 650_000, keyFrameInterval: 2 })
+  const source = new mb.CanvasSource(canvas, { codec: 'avc', bitrate: opts.bitrate ?? 650_000, keyFrameInterval: 2 })
   output.addVideoTrack(source, { frameRate: FPS })
   let poster: Blob | null = null
+  const posterAt = opts.poster ?? [0, specs[0].view === 'draw' ? 0.9 : 0.5]
+  const cache = new Map<string, Built>()
+  let shown: Built | null = null
+  const volume = new THREE.Group()
+  scene.add(volume)
+  let t0 = 0
   try {
     await output.start()
-    for (let f = 0; f < frames; f++) {
-      const t = f / FPS
-      const { p, u, key: k } = stateAt(spec, t, T)
-      if (spec.view === 'profile') {
-        drawProfile(ctx, p, profileFrame, spec.highlight)
-      } else {
-        // Sweeps rebuild each new state; steps keep theirs for the whole clip.
-        let b = cache.get(k)
-        if (!b) {
-          b = build(spec.view, p, spec)
-          if (spec.at) {
-            for (const [kk, old] of cache) if (kk !== k) (old.dispose(), cache.delete(kk))
-          }
-          cache.set(k, b)
-        }
-        if (shown !== b) {
-          if (shown) scene.remove(shown.group)
-          scene.add(b.group)
-          shown = b
-        }
-        if (b.progress) b.progress(spec.view === 'draw' ? smooth(t / (T * 0.85)) : spec.view === 'revolve' ? smooth(t / (T * 0.75)) : 1)
-        // Camera: fit the frame region, orbit slowly.
-        const size = cam.size ?? Math.max(frame.H * 1.05, frame.R * 2.1 / camera.aspect)
-        const dist = (size / 2 / Math.tan((camera.fov * Math.PI) / 360)) * (cam.size ? 1.12 : 1.28)
-        const az = (((cam.az ?? 35) + (cam.spin ?? 40) * (t / T)) * Math.PI) / 180
-        const el = ((cam.el ?? 14) * Math.PI) / 180
-        const ty = (cam.y ?? 0.48) * frame.H
-        camera.position.set(Math.cos(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, -Math.sin(az) * Math.cos(el) * dist)
-        camera.lookAt(0, ty, 0)
-        camera.near = dist / 50
-        camera.far = dist * 10
-        camera.updateProjectionMatrix()
-        renderer.render(scene, camera)
-        ctx.drawImage(renderer.domElement, 0, 0, CLIP_W, CLIP_H)
+    for (let si = 0; si < specs.length; si++) {
+      const spec = specs[si]
+      const T = spec.seconds ?? 4
+      const frames = Math.round(T * FPS)
+
+      // Frame every state the same way, so a growing vase visibly grows: fit the largest.
+      const states = spec.steps ?? (spec.at ? [spec.at(0), spec.at(1)] : [spec.project!])
+      const frame = { H: 1, R: 1 }
+      for (const p of states) {
+        const s = makeSurface(p)
+        frame.H = Math.max(frame.H, s.height)
+        frame.R = Math.max(frame.R, s.maxR + (p.print.baseMode === 'oversized' && p.print.baseLayers > 0 ? p.print.baseMargin : 0))
       }
-      drawCaption(ctx, spec.caption(p, u))
-      await source.add(t, 1 / FPS)
-      // Poster: the middle of the clip (the far end of a sweep).
-      if (f === Math.floor(frames * (spec.view === 'draw' ? 0.9 : 0.5))) poster = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/jpeg', 0.82))
+      if (spec.volume) {
+        frame.H = Math.max(frame.H, spec.volume.height)
+        frame.R = Math.max(frame.R, spec.volume.diameter / 2)
+      }
+      // Profile clips are drawn at fired (design) size.
+      const profileFrame = { H: 1, R: 1 }
+      for (const p of states) {
+        const lut = buildProfile(p.design.points, 200)
+        const sc = 1 / (1 - p.design.shrinkage / 100)
+        profileFrame.H = Math.max(profileFrame.H, lut.height * sc)
+        profileFrame.R = Math.max(profileFrame.R, lut.maxR * sc)
+      }
+      const cam = spec.camera ?? {}
+      const vol = spec.volume ? buildVolume(spec.volume.diameter, spec.volume.height) : null
+      if (vol) volume.add(vol.group)
+
+      for (let f = 0; f < frames; f++) {
+        const t = f / FPS
+        const { p, u, key: k } = stateAt(spec, t, T)
+        if (spec.view === 'profile') {
+          drawProfile(ctx, p, profileFrame, spec.highlight)
+        } else {
+          // Sweeps rebuild each new state; steps keep theirs for the whole clip.
+          const ck = `${si}:${k}`
+          let b = cache.get(ck)
+          if (!b) {
+            b = build(spec.view, p, spec)
+            if (spec.at) {
+              for (const [kk, old] of cache) if (kk !== ck) (old.dispose(), cache.delete(kk))
+            }
+            cache.set(ck, b)
+          }
+          if (shown !== b) {
+            if (shown) scene.remove(shown.group)
+            scene.add(b.group)
+            shown = b
+          }
+          if (vol && spec.volume) {
+            const s = makeSurface(p)
+            vol.setFits(s.height <= spec.volume.height && s.maxR * 2 <= spec.volume.diameter)
+          }
+          if (b.progress) b.progress(spec.view === 'draw' ? smooth(t / (T * 0.85)) : spec.view === 'revolve' ? smooth(t / (T * 0.75)) : 1)
+          // Camera: fit the frame region, orbit slowly.
+          const size = cam.size ?? Math.max(frame.H * 1.05, (frame.R * 2.1) / camera.aspect)
+          const dist = (size / 2 / Math.tan((camera.fov * Math.PI) / 360)) * (cam.size ? 1.12 : 1.28)
+          const az = (((cam.az ?? 35) + (cam.spin ?? 40) * (t / T)) * Math.PI) / 180
+          const el = ((cam.el ?? 14) * Math.PI) / 180
+          const ty = (cam.y ?? 0.48) * frame.H
+          camera.position.set(Math.cos(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, -Math.sin(az) * Math.cos(el) * dist)
+          camera.lookAt(0, ty, 0)
+          camera.near = dist / 50
+          camera.far = dist * 10
+          camera.updateProjectionMatrix()
+          renderer.render(scene, camera)
+          ctx.drawImage(renderer.domElement, 0, 0, W, Hv)
+        }
+        drawCaption(ctx, spec.caption(p, u))
+        if (opts.chips) {
+          ctx.fillStyle = BG
+          ctx.fillRect(0, Hv, W, Hc - Hv)
+          drawChips(ctx, opts.chips, si)
+        }
+        // Sequences fade in from black at each cut.
+        if (specs.length > 1 && t < 0.3) {
+          ctx.fillStyle = `rgba(11,11,13,${1 - t / 0.3})`
+          ctx.fillRect(0, 0, W, Hv)
+        }
+        await source.add(t0 + t, 1 / FPS)
+        if (si === posterAt[0] && f === Math.floor(frames * posterAt[1])) poster = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/jpeg', 0.82))
+      }
+      t0 += frames / FPS
+      // Free this segment's scenes before the next.
+      if (shown) scene.remove(shown.group)
+      shown = null
+      for (const b of cache.values()) b.dispose()
+      cache.clear()
+      if (vol) (volume.remove(vol.group), vol.dispose())
     }
     await output.finalize()
     const buf = (output.target as InstanceType<typeof mb.BufferTarget>).buffer!
@@ -418,6 +525,9 @@ export async function renderClip(spec: ClipSpec): Promise<RenderedClip> {
     for (const b of cache.values()) b.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
+    W = CLIP_W
+    Hc = CLIP_H
+    Hv = CLIP_H
   }
 }
 

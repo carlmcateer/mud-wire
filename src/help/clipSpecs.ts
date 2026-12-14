@@ -1,4 +1,6 @@
 import { PRESETS, defaultProject, nozzlePreset } from '../core/defaults'
+import { getPrinter } from '../core/printers'
+import { makeSurface } from '../core/surface'
 import { buildProfile, radiusAt } from '../core/profile'
 import type { Attractor, Project, TextureImage } from '../core/types'
 import type { ClipSpec } from './clipRender'
@@ -102,6 +104,24 @@ export const CLIPS: ClipSpec[] = [
   },
 
   // Start and form
+  {
+    id: 'start.printer',
+    view: 'form',
+    seconds: 5,
+    at: (u) =>
+      vase((p) => {
+        p.design.printerId = 'wasp2040'
+        p.design.points = p.design.points.map((q) => ({ ...q, z: q.z * lerp(0.8, 1.3, u), r: q.r * lerp(0.8, 1.3, u) }))
+      }),
+    volume: { diameter: getPrinter('wasp2040').diameter, height: getPrinter('wasp2040').height },
+    camera: { el: 16, spin: 30 },
+    caption: (p) => {
+      const s = makeSurface(p)
+      const pr = getPrinter(p.design.printerId)
+      const fits = s.height <= pr.height && s.maxR * 2 <= pr.diameter
+      return `Ø ${Math.round(s.maxR * 2)} mm · ${fits ? `fits the ${pr.name}` : `too wide for the ${pr.name}`}`
+    },
+  },
   { id: 'start.revolve', view: 'revolve', project: vase(), camera: { az: 60, spin: 30, el: 18 }, caption: () => 'Profile spun round the axis' },
   {
     id: 'form.height',
@@ -438,4 +458,45 @@ export const CLIPS: ClipSpec[] = [
     camera: { az: 0, spin: 0, el: 10 },
     caption: (p) => `Height ${p.design.texture.attractors[0].z} mm`,
   },
+]
+
+/** The welcome screen's overview: the whole process in five short scenes, played back to back. */
+export const OVERVIEW_CHIPS = ['Shape', 'Texture', 'Slice', 'Base', 'Export']
+const ov = waves((p) => (p.design.twist.degrees = 60))
+export const OVERVIEW: ClipSpec[] = [
+  {
+    id: 'welcome.overview',
+    view: 'profile',
+    seconds: 2.6,
+    highlight: 3,
+    at: (u) =>
+      vase((p) => {
+        const q = p.design.points[3]
+        p.design.points[3] = { ...q, r: lerp(q.r + 22, q.r, u) }
+      }),
+    caption: () => 'Drag points to shape the profile',
+  },
+  {
+    id: 'welcome.overview',
+    view: 'form',
+    seconds: 3,
+    at: (u) =>
+      vase((p) => {
+        Object.assign(p.design.texture, { type: 'waves', amplitude: r1(lerp(0, 4, u)), count: 14 })
+        p.design.twist.degrees = Math.round(lerp(0, 60, u))
+      }),
+    camera: { spin: 40 },
+    caption: () => 'Add texture and twist',
+  },
+  { id: 'welcome.overview', view: 'draw', seconds: 3, project: ov, camera: { el: 20, spin: 50 }, caption: () => 'Slice it into one continuous spiral' },
+  {
+    id: 'welcome.overview',
+    view: 'toolpath',
+    seconds: 2.4,
+    project: tulip((p) => ((p.print.basePattern = 'alternate'), (p.print.baseLayers = 2))),
+    camera: topBase,
+    maxZ: 12,
+    caption: () => 'A solid base to start on',
+  },
+  { id: 'welcome.overview', view: 'preview', seconds: 3, project: ov, camera: { el: 12, spin: 50 }, caption: () => 'Preview, then export G-code' },
 ]

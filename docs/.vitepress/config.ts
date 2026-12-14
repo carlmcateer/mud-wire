@@ -1,8 +1,12 @@
+import { createReadStream, existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
 // Built into dist/docs after the app (`npm run build`), so it is served at <site>/docs/ on GitHub Pages.
 const base = `${process.env.BASE_PATH ?? '/'}docs/`
-const app = process.env.BASE_PATH ? process.env.BASE_PATH : 'https://carlmcateer.github.io/mud-wire/'
+// A full URL: VitePress treats a bare path such as /mud-wire/ as a docs page and puts the docs base in front of it.
+const app = `https://carlmcateer.github.io${process.env.BASE_PATH ?? '/mud-wire/'}`
+const clipsDir = fileURLToPath(new URL('../../public/help/', import.meta.url))
 
 export default defineConfig({
   title: 'Mud Wire docs',
@@ -11,6 +15,24 @@ export default defineConfig({
   outDir: '../dist/docs',
   cleanUrls: true,
   lastUpdated: false,
+  // The help clips live with the app; `npm run docs:dev` serves them from public/help/ so <Clip> plays there too.
+  vite: {
+    plugins: [
+      {
+        name: 'serve-help-clips',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use('/help/', (req, res, next) => {
+            const name = decodeURIComponent((req.url ?? '').split('?')[0].replace(/^\//, ''))
+            const file = clipsDir + name
+            if (!/^clips\/[\w.-]+\.(mp4|jpg)$/.test(name) || !existsSync(file)) return next()
+            res.setHeader('Content-Type', name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg')
+            createReadStream(file).pipe(res)
+          })
+        },
+      },
+    ],
+  },
   head: [['link', { rel: 'icon', href: `${base}icon.svg` }]],
   themeConfig: {
     logo: '/icon.svg',

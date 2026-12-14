@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CLIP_H, CLIP_W, renderClip, renderShowcaseClip, type RenderedClip } from '../help/clipRender'
-import { CLIPS } from '../help/clipSpecs'
+import { CLIP_H, CLIP_W, renderClip, renderSequence, renderShowcaseClip, type RenderedClip } from '../help/clipRender'
+import { CLIPS, OVERVIEW, OVERVIEW_CHIPS } from '../help/clipSpecs'
 import { defaultProject, PRESETS } from '../core/defaults'
 
 /**
@@ -20,6 +20,8 @@ const showcaseProject = () => {
 const JOBS: { id: string; run: () => Promise<RenderedClip> }[] = [
   ...CLIPS.map((c) => ({ id: c.id as string, run: () => renderClip(c) })),
   { id: 'review.showcase', run: () => renderShowcaseClip(showcaseProject()) },
+  // The welcome screen's overview, larger than a help clip.
+  { id: 'welcome.overview', run: () => renderSequence(OVERVIEW, { width: 768, height: 432, bitrate: 1_100_000, chips: OVERVIEW_CHIPS, poster: [2, 0.9] }) },
 ]
 
 async function save(id: string, clip: RenderedClip) {

@@ -15,6 +15,7 @@ import { PreviewView } from './ui/PreviewView'
 import { Showcase } from './ui/Showcase'
 import { StatsPanel } from './ui/StatsPanel'
 import { MeshImportDialog } from './ui/MeshImportDialog'
+import { Welcome } from './ui/Welcome'
 import { fileKind, KIND_LABEL, openFile, type FileKind } from './ui/files'
 import { useApplyTheme } from './ui/theme'
 import { useToolpath } from './ui/useToolpath'
@@ -52,6 +53,7 @@ export default function App() {
       <DropZone />
       <MeshImportDialog />
       <Busy />
+      <Welcome />
     </div>
   )
 }

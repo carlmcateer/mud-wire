@@ -3,6 +3,16 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.12.0 · 14 December 2026 {#v0-12-0}
+
+- **A welcome screen.** Each visit opens with a choice: carry on with your last design, or start a new vase (⌘Z / Ctrl+Z
+  brings the old one back). It also shows the whole process in one short animation, reminds you that every control
+  has a hover card, and lists what's new. Tick *Don't show this for 24 hours* to skip it for a day; the About box (ⓘ)
+  turns it back on or opens it at any time. Hover the help box on it to see a hover card in action.
+- **[Your first vase](./getting-started) has a clip for every step**, and the Printer setting has a hover clip of a
+  vase outgrowing the build volume.
+- The docs' **Open Mud Wire** link in the top bar works again.
+
 ## 0.11.0 · 14 December 2026 {#v0-11-0}
 
 - **Non-planar loft (experimental).** A new form source (Start → Form from, Advanced mode): the vase is lofted
