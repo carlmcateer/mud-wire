@@ -1,8 +1,8 @@
 # Non-planar loft (experimental) {#loft}
 
-::: warning Preview only
-Non-planar printing is being tried out in the **preview** of Mud Wire. It may change, and its G-code
-hasn't been test-printed yet: start small and watch the first print closely.
+::: warning Experimental
+Non-planar printing is new and may change, and its G-code hasn't been test-printed yet: start small and watch the
+first print closely.
 :::
 
 In a normal Mud Wire vase every lap of the spiral climbs at the same rate all the way round, so every layer is the
@@ -19,8 +19,10 @@ Choose it under **Start → Form from → Non-planar loft** (Advanced mode). The
 
 ## The Sections editor {#sections}
 
-- **Side view.** The vase's outline and every section. Click a section to pick it; drag it up or down. **+** adds a
-  section above the picked one, the bin removes it. The bottom section stays flat on the bed, at 0 mm.
+- **Side view.** The vase's outline, every section and all their control points, seen from the front (X across, Z
+  up). Click a section's curve to pick its whole section, or click points. Drag a section's label (on the left) up
+  or down to change its height. **+** adds a section above the picked one, the bin removes it. The bottom section
+  stays flat on the bed, at 0 mm.
 - **From above.** The picked section's shape, with the sections below and above it dashed. Drag control points;
   double-click to add one, Delete removes the picked ones. **Pick all** picks every point of the section; **Reset
   shape** puts the points back on the shape the section was made from.
@@ -31,19 +33,23 @@ Choose it under **Start → Form from → Non-planar loft** (Advanced mode). The
 ## Picking points and the gumball {#gumball}
 
 Click a control point to pick it; **Shift**-click adds or removes points, so you can pick several, even across
-sections. Clicking empty space or pressing **Esc** clears the picks. A **gumball** appears in the middle of the picked
+sections. In the side view, the top view and the height strip you can also **drag a box** over empty space to pick
+the points inside it (**Shift** adds them to the picks). **⌘A** (Mac) or **Ctrl+A** picks every point in the view
+under the mouse: all sections in the side and 3D views, the shown section in the top view and the height strip.
+Clicking empty space or pressing **Esc** clears the picks. A **gumball** appears in the middle of the picked
 points, coloured by axis (X red, Y green, Z blue):
 
 - **Arrows** move the points along one axis.
 - **Squares** slide them in a plane.
 - **Arcs** turn them about an axis, through the gumball's middle.
 - **Boxes** scale them along one axis, from the gumball's middle. Hold **Shift** while dragging a box to scale
-  evenly: X and Y together in the top view, X, Y and Z together in the 3D view.
+  evenly: X and Y together in the top view, X, Y and Z together in the side and 3D views.
 
 In the **3D view** (with the Form tab open) the vase turns see-through and shows every section's curve and points;
-click a curve to pick its whole section. There the gumball has all of these handles. The top view has the X and Y
-arrows, the square, the turn arc and the X and Y boxes; the height strip has a Z arrow and box, which change the
-points' height offsets.
+click a curve to pick its whole section. There the gumball has all of these handles. The other views show the
+gumball with the axes they can see: the **side view** has the X and Z arrows and boxes, the XZ square and the arc
+turning about Y; the **top view** has the X and Y arrows and boxes, the XY square and the arc turning about Z; the
+**height strip** has a Z arrow and box, which change the points' height offsets.
 
 When every point of a section is picked (not the bottom one), moving it up or down in the 3D view moves the section's
 height, kept at least 10 mm from its neighbours. On a [symmetric](#symmetry) section each point's copies follow it;

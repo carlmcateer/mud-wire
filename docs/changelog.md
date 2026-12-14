@@ -3,6 +3,21 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.11.0 · 14 December 2026 {#v0-11-0}
+
+- **Non-planar loft (experimental).** A new form source (Start → Form from, Advanced mode): the vase is lofted
+  through a stack of closed sections whose layers can tilt and wave. Edit it in the Sections editor (side view, top
+  view and height offsets) or in the 3D view, with symmetric points, Reset shape and Reset heights for each section.
+  See [Non-planar loft](./non-planar). Its G-code hasn't been test-printed yet.
+- **Gumball** for the loft's control points, in the 3D view and in all three Sections editor views, each with the axes
+  it can show: arrows move, squares slide, arcs turn, boxes scale (hold **Shift** to scale evenly).
+- **Box selection** and **⌘A / Ctrl+A** to pick every point in a view.
+- **Undo and redo.** ⌘Z / Ctrl+Z and ⇧⌘Z / Ctrl+Y, or the arrows in the top bar, for every design and print change;
+  one drag is one step.
+- **A more sensitive flow heatmap.** A log scale centred on 100 %, with an **Auto** range fitted to the print, or a
+  fixed ±10, 25 or 50 %; the key shows the real percentages.
+- [Behind the vibes](./behind-the-vibes): how Mud Wire works inside, for the curious.
+
 ## 0.10.2 · 12 December 2026 {#v0-10-2}
 
 - **Bubble proportions lock.** In the Bubbles texture, *Lock proportions* resizes bubble width and height together,

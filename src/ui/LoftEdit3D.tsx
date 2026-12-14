@@ -6,7 +6,7 @@ import { degreeFor, linkedPoints, sampleClosed, toolOffset } from '../core/loft'
 import { displayPos, drawnPivotOf, sectionRefs, type Axis, type LoftXform, type PointRef, type Vec3 } from '../core/loftEdit'
 import type { LoftData } from '../core/types'
 import { useStore } from '../state/store'
-import { AXIS_COLOR, pickOnDown, sameRef, useXformDrag } from './loftPicking'
+import { AXIS_COLOR, pickOnDown, sameRef, useSelectAll, useXformDrag } from './loftPicking'
 
 /** Print (x, y, z) → three.js (x, z, −y). */
 const T = (v: Vec3) => new THREE.Vector3(v[0], v[2], -v[1])
@@ -54,6 +54,14 @@ export function LoftEdit3D({ loft }: { loft: LoftData }) {
 
   const xd = useXformDrag()
   const drag = useDrag(xd)
+  // Cmd/Ctrl+A over the 3D view picks every point of every section.
+  const gl = useThree((st) => st.gl)
+  const targetAll = useSelectAll(() => ({ refs: loft.sections.flatMap((_, s) => sectionRefs(loft, s)) }))
+  useEffect(() => {
+    const el = gl.domElement
+    el.addEventListener('pointerenter', targetAll)
+    return () => el.removeEventListener('pointerenter', targetAll)
+  }, [gl, targetAll])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && useStore.getState().setLoftPicks([])
     window.addEventListener('keydown', onKey)

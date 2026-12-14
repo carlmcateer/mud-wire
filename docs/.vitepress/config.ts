@@ -36,7 +36,7 @@ export default defineConfig({
       ] },
       { text: 'More', items: [
         { text: 'Advanced mode', link: '/advanced' },
-        { text: 'Non-planar loft (preview)', link: '/non-planar' },
+        { text: 'Non-planar loft (experimental)', link: '/non-planar' },
         { text: 'Behind the vibes', link: '/behind-the-vibes' },
         { text: 'Changelog', link: '/changelog' },
       ] },

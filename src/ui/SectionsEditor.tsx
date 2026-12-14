@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEven
 import { BoxSelect, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { baseShape, buildLoftField, customOf, linkedPoints, nearestPoint, sliceAngle, symDelete, symInsert, symTurn, degreeFor, insertPoint, isFlat, resetHeights, resetShape, LOFT_LIMITS, polarSection, sampleClosed, sectionAfter, toolOffset } from '../core/loft'
 import type { LoftData, LoftPoint, LoftSection } from '../core/types'
-import { drawnPivotOf, sectionRefs, type PointRef } from '../core/loftEdit'
+import { displayPos, drawnPivotOf, sectionRefs, type PointRef } from '../core/loftEdit'
 import { useStore } from '../state/store'
-import { AXIS_COLOR, pickOnDown, useXformDrag } from './loftPicking'
+import { AXIS_COLOR, pickOnDown, useMarquee, useSelectAll, useXformDrag } from './loftPicking'
 
 /**
  * The Profile view for a non-planar loft: a side view of the sections (pick one, drag it up or down), the picked
@@ -22,7 +22,7 @@ export function SectionsEditor({ loft }: { loft: LoftData }) {
       <Panel
         className="min-h-[220px] md:w-[42%]"
         title="Side view"
-        hint="Click a section to pick it; drag it up or down."
+        hint="Click a curve to pick its section, or a point · drag a label to raise a section · the gumball moves X and Z · drag a box to pick · ⌘/Ctrl+A picks all."
         actions={
           <>
             <IconButton
@@ -203,9 +203,15 @@ function SideView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
   const deg = degreeFor(loft.continuity)
   const F = useMemo(() => buildLoftField(loft, 1), [loft])
   const svg = useRef<SVGSVGElement>(null)
+  const xd = useXformDrag()
   const [drag, setDrag] = useState<number | null>(null)
-  const R = F.maxR * 1.15
-  const m = fit(-R, R, -F.maxTop * 0.04, F.maxTop * 1.06, w, h)
+  // The view's scale is frozen while dragging, so the drawing doesn't slide under the pointer.
+  const [frozen, setFrozen] = useState<{ R: number; top: number } | null>(null)
+  const dragFrom = useRef<{ x: number; y: number; kind: 'free' | 'x' | 'z' | 'rot' | 'sx' | 'sz'; px: number; py: number } | null>(null)
+  const R = frozen?.R ?? F.maxR * 1.15
+  const top = frozen?.top ?? F.maxTop
+  const m = fit(-R, R, -top * 0.04, top * 1.06, w, h)
+  const picks = useStore((s) => s.loftPicks)
   const outline = (() => {
     const right: [number, number][] = []
     const left: [number, number][] = []
@@ -217,48 +223,177 @@ function SideView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
     return poly([...right, ...left.reverse()], true)
   })()
   const curves = loft.sections.map((sec) => poly(sectionCurve(sec, deg).map(([x, , z]) => [m.px(x), m.py(z)]), true))
+  const all = loft.sections.flatMap((_, s) => sectionRefs(loft, s))
+  const at = (r: PointRef) => {
+    const [x, , z] = displayPos(loft, r)
+    return { x: m.px(x), y: m.py(z) }
+  }
+  const marquee = useMarquee(svg, () => all.map((ref) => ({ ref, ...at(ref) })))
+  const targetAll = useSelectAll(() => ({ refs: all }))
+  const linked = new Set<string>()
+  for (const r of picks) {
+    const sec = loft.sections[r.s]
+    if (sec?.symmetry && sec.points[r.i]) for (const i of linkedPoints(sec.points, r.i, sec.symmetry)) linked.add(`${r.s}:${i}`)
+  }
+  const live = picks.filter((r) => !!loft.sections[r.s]?.points[r.i])
+  const piv = live.length ? drawnPivotOf(loft, live) : null
+  const P = piv ? { x: m.px(piv[0]), y: m.py(piv[2]) } : null
+
+  const begin = (e: RPointerEvent, kind: NonNullable<typeof dragFrom.current>['kind'], refs: PointRef[]) => {
+    const [x, y] = localXY(e, svg.current!)
+    dragFrom.current = { x, y, kind, px: P?.x ?? x, py: P?.y ?? y }
+    setFrozen({ R, top })
+    xd.begin(refs)
+    svg.current?.setPointerCapture(e.pointerId)
+  }
+  const arc = P ? `M ${P.x + 46 * Math.cos(0.35)} ${P.y - 46 * Math.sin(0.35)} A 46 46 0 0 0 ${P.x + 46 * Math.cos(1.22)} ${P.y - 46 * Math.sin(1.22)}` : ''
+
   return (
     <svg
       ref={svg}
       width={w}
       height={h}
       className="absolute inset-0 touch-none select-none"
+      onPointerEnter={targetAll}
+      onPointerDown={(e) => marquee.start(e)}
       onPointerMove={(e) => {
-        if (drag === null) return
-        const [, py] = localXY(e, svg.current!)
-        const lo = loft.sections[drag - 1].z + LOFT_LIMITS.minGap
-        const next = loft.sections[drag + 1]
-        const hi = next ? next.z - LOFT_LIMITS.minGap : 5000
-        updateSection(drag, { z: Math.round(Math.min(Math.max(m.my(py), lo), hi)) })
+        if (marquee.move(e)) return
+        const [x, y] = localXY(e, svg.current!)
+        if (drag !== null) {
+          const lo = loft.sections[drag - 1].z + LOFT_LIMITS.minGap
+          const next = loft.sections[drag + 1]
+          const hi = next ? next.z - LOFT_LIMITS.minGap : 5000
+          updateSection(drag, { z: Math.round(Math.min(Math.max(m.my(y), lo), hi)) })
+          return
+        }
+        const d = dragFrom.current
+        if (!d || !xd.active()) return
+        const dx = (x - d.x) / m.s
+        const dz = -(y - d.y) / m.s
+        switch (d.kind) {
+          case 'free':
+            return xd.update({ move: [dx, 0, dz] })
+          case 'x':
+            return xd.update({ move: [dx, 0, 0] })
+          case 'z':
+            return xd.update({ move: [0, 0, dz] })
+          case 'rot': {
+            // Counter-clockwise on screen (x right, z up) is a negative turn about Y.
+            const a0 = Math.atan2(-(d.y - d.py), d.x - d.px)
+            const a1 = Math.atan2(-(y - d.py), x - d.px)
+            return xd.update({ rotate: { axis: 1, rad: -(a1 - a0) } })
+          }
+          // Scale: 150 px of drag adds 100 %. Shift scales evenly on all three axes.
+          case 'sx': {
+            const f = Math.max(1 + (x - d.x) / 150, 0.05)
+            return xd.update({ scale: e.shiftKey ? [f, f, f] : [f, 1, 1] })
+          }
+          case 'sz': {
+            const f = Math.max(1 - (y - d.y) / 150, 0.05)
+            return xd.update({ scale: e.shiftKey ? [f, f, f] : [1, 1, f] })
+          }
+        }
       }}
-      onPointerUp={() => setDrag(null)}
+      onPointerUp={() => {
+        if (marquee.end()) return
+        setDrag(null)
+        dragFrom.current = null
+        xd.end()
+        setFrozen(null)
+      }}
     >
       <line x1={0} x2={w} y1={m.py(0)} y2={m.py(0)} className="stroke-muted" strokeWidth={1.5} />
       <line x1={m.px(0)} x2={m.px(0)} y1={0} y2={h} className="stroke-muted" strokeDasharray="6 4" opacity={0.5} />
       <path d={outline} className="fill-accent-soft stroke-accent" strokeWidth={1.5} strokeOpacity={0.5} />
       {loft.sections.map((sec, i) => (
         <g key={i}>
-          <path d={curves[i]} fill="none" className={i === sel ? 'stroke-accent' : 'stroke-muted'} strokeWidth={i === sel ? 2.25 : 1.25} />
+          <path d={curves[i]} fill="none" className={i === sel ? 'stroke-accent' : 'stroke-muted'} strokeWidth={i === sel ? 2.25 : 1.25} pointerEvents="none" />
+          {/* Click a curve to pick its whole section (Shift adds it). */}
+          <path
+            d={curves[i]}
+            fill="none"
+            stroke="transparent"
+            strokeWidth={10}
+            className="cursor-pointer"
+            onPointerDown={(e) => {
+              e.stopPropagation()
+              const { loftPicks, setLoftPicks } = useStore.getState()
+              const mine = sectionRefs(loft, i)
+              setLoftPicks(e.shiftKey ? [...loftPicks.filter((r) => r.s !== i), ...mine] : mine, i)
+            }}
+          />
           <text x={8} y={m.py(sec.z) - 4} fontSize={10} className={i === sel ? 'fill-accent font-semibold' : 'fill-muted'}>
             {i + 1} · {Math.round(sec.z)} mm
           </text>
+          {/* The section's label strip on the left: click to show it, drag to change its height. */}
           <rect
             x={0}
             y={m.py(sec.z) - 9}
-            width={w}
+            width={70}
             height={18}
             fill="transparent"
             className={i === 0 ? 'cursor-pointer' : 'cursor-ns-resize'}
             onPointerDown={(e) => {
+              e.stopPropagation()
               setLoftSel(i)
               if (i > 0) {
                 setDrag(i)
+                setFrozen({ R, top })
                 svg.current?.setPointerCapture(e.pointerId)
               }
             }}
           />
         </g>
       ))}
+      {all.map((ref) => {
+        const { x, y } = at(ref)
+        const key = `${ref.s}:${ref.i}`
+        const picked = picks.some((r) => r.s === ref.s && r.i === ref.i)
+        const cls = picked ? 'fill-accent stroke-accent' : linked.has(key) ? 'fill-accent/40 stroke-accent' : 'fill-panel stroke-accent'
+        return (
+          <g key={key} opacity={picked || ref.s === sel ? 1 : 0.55}>
+            <circle cx={x} cy={y} r={4} className={cls} strokeWidth={1.5} pointerEvents="none" />
+            <circle
+              cx={x}
+              cy={y}
+              r={10}
+              fill="transparent"
+              className="cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                const refs = pickOnDown(ref, e.shiftKey)
+                if (refs.some((r) => r.s === ref.s && r.i === ref.i)) begin(e, 'free', refs)
+              }}
+            />
+          </g>
+        )
+      })}
+      {P && (
+        <g>
+          {/* Gumball: X and Z arrows and boxes, the XZ square, and the arc turning about Y. */}
+          <path d={arc} fill="none" stroke={AXIS_COLOR[1]} strokeWidth={2.5} pointerEvents="none" />
+          <Grab cursor="cursor-alias" onDown={(e) => begin(e, 'rot', picks)}>
+            <path d={arc} fill="none" stroke="transparent" strokeWidth={14} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'x', picks)} cursor="cursor-ew-resize">
+            <Arrow x={P.x} y={P.y} dx={64} dy={0} color={AXIS_COLOR[0]} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'z', picks)} cursor="cursor-ns-resize">
+            <Arrow x={P.x} y={P.y} dx={0} dy={-64} color={AXIS_COLOR[2]} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'sx', picks)} cursor="cursor-ew-resize">
+            <rect x={P.x + 34} y={P.y - 4} width={8} height={8} fill="var(--panel)" stroke={AXIS_COLOR[0]} strokeWidth={2} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'sz', picks)} cursor="cursor-ns-resize">
+            <rect x={P.x - 4} y={P.y - 42} width={8} height={8} fill="var(--panel)" stroke={AXIS_COLOR[2]} strokeWidth={2} />
+          </Grab>
+          <Grab onDown={(e) => begin(e, 'free', picks)} cursor="cursor-move">
+            <rect x={P.x + 10} y={P.y - 22} width={12} height={12} fill={AXIS_COLOR[1]} fillOpacity={0.35} stroke={AXIS_COLOR[1]} strokeWidth={1.5} />
+          </Grab>
+          <circle cx={P.x} cy={P.y} r={3} fill="var(--fg)" pointerEvents="none" />
+        </g>
+      )}
+      <MarqueeRect rect={marquee.rect} />
     </svg>
   )
 }
@@ -340,6 +475,12 @@ function Arrow({ x, y, dx, dy, color }: { x: number; y: number; dx: number; dy: 
   )
 }
 
+/** The box being dragged out for box selection. */
+function MarqueeRect({ rect }: { rect: { x: number; y: number; width: number; height: number } | null }) {
+  if (!rect) return null
+  return <rect {...rect} className="fill-accent/10 stroke-accent" strokeDasharray="4 3" strokeWidth={1} pointerEvents="none" />
+}
+
 // --- Plan view -------------------------------------------------------------------------------------------------------
 
 function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number; h: number }) {
@@ -363,6 +504,9 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
   const piv = gumPicks.length ? drawnPivotOf(loft, gumPicks) : null
   const P = piv ? { x: m.px(piv[0]), y: m.py(piv[1]) } : null
 
+  const marquee = useMarquee(svg, () => sec.points.map((q, i) => ({ ref: { s: sel, i }, x: m.px(q.x), y: m.py(q.y) })))
+  const targetAll = useSelectAll(() => ({ refs: sectionRefs(loft, sel), sel }))
+
   const begin = (e: RPointerEvent, kind: NonNullable<typeof dragFrom.current>['kind'], refs: PointRef[]) => {
     const [x, y] = localXY(e, svg.current!)
     dragFrom.current = { x, y, kind, px: P?.x ?? x, py: P?.y ?? y }
@@ -377,7 +521,8 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
       width={w}
       height={h}
       className="absolute inset-0 touch-none select-none"
-      onPointerDown={(e) => e.target === svg.current && !e.shiftKey && setLoftPicks([])}
+      onPointerEnter={targetAll}
+      onPointerDown={(e) => marquee.start(e)}
       onDoubleClick={(e) => {
         if (sec.points.length >= LOFT_LIMITS.maxPoints) return
         const [px, py] = localXY(e, svg.current!)
@@ -394,6 +539,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
         setLoftPicks([{ s: sel, i: index }], sel)
       }}
       onPointerMove={(e) => {
+        if (marquee.move(e)) return
         const d = dragFrom.current
         if (!d || !xd.active()) return
         const [x, y] = localXY(e, svg.current!)
@@ -423,6 +569,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
         }
       }}
       onPointerUp={() => {
+        if (marquee.end()) return
         dragFrom.current = null
         xd.end()
         setFrozenR(null)
@@ -461,6 +608,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
             className="cursor-grab active:cursor-grabbing"
             onDoubleClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => {
+              e.stopPropagation()
               const refs = pickOnDown({ s: sel, i }, e.shiftKey)
               if (refs.some((r) => r.s === sel && r.i === i)) begin(e, 'move', refs)
             }}
@@ -498,6 +646,7 @@ function PlanView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number;
           <circle cx={P.x} cy={P.y} r={3} fill="var(--fg)" pointerEvents="none" />
         </g>
       )}
+      <MarqueeRect rect={marquee.rect} />
     </svg>
   )
 }
@@ -534,6 +683,9 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
   const first = handles[mine[0]]
   const G = first && !flat ? { x: px(first.ang), y: py(first.v) } : null
 
+  const marquee = useMarquee(svg, () => (flat ? [] : handles.map((hd) => ({ ref: { s: sel, i: hd.i }, x: px(hd.ang), y: py(hd.v) }))))
+  const targetAll = useSelectAll(() => ({ refs: flat ? [] : sectionRefs(loft, sel), sel }))
+
   const begin = (e: RPointerEvent, kind: 'z' | 'sz', refs: PointRef[]) => {
     const [, y] = localXY(e, svg.current!)
     dragFrom.current = { y, kind, py: G?.y ?? y }
@@ -547,8 +699,10 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
       width={w}
       height={h}
       className="absolute inset-0 touch-none select-none"
-      onPointerDown={(e) => e.target === svg.current && !e.shiftKey && useStore.getState().setLoftPicks([])}
+      onPointerEnter={targetAll}
+      onPointerDown={(e) => marquee.start(e)}
       onPointerMove={(e) => {
+        if (marquee.move(e)) return
         const d = dragFrom.current
         if (!d || !xd.active()) return
         const [, y] = localXY(e, svg.current!)
@@ -556,6 +710,7 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
         else xd.update({ scale: [1, 1, Math.max(1 - (y - d.y) / 150, -5)] })
       }}
       onPointerUp={() => {
+        if (marquee.end()) return
         dragFrom.current = null
         xd.end()
         setFrozen(null)
@@ -586,6 +741,7 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
               fill="transparent"
               className="cursor-ns-resize"
               onPointerDown={(e) => {
+                e.stopPropagation()
                 const refs = pickOnDown({ s: sel, i: hd.i }, e.shiftKey)
                 if (refs.some((r) => r.s === sel && r.i === hd.i)) begin(e, 'z', refs)
               }}
@@ -602,6 +758,7 @@ function StripView({ loft, sel, w, h }: { loft: LoftData; sel: number; w: number
           </Grab>
         </g>
       )}
+      <MarqueeRect rect={marquee.rect} />
     </svg>
   )
 }
