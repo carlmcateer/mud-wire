@@ -74,23 +74,36 @@ export function defaultDesign(): Design {
   }
 }
 
+/** Extrusion constant, calibrated on the WASP 40100 (9 Dec 2026): 8 mm nozzle, 3.5 mm layers → ≈0.49 E/mm looked right. */
+export const DEFAULT_K = 0.0175
+
+/** A nozzle's starting settings. `extrusionK` is set only once that nozzle has its own measured k. */
+export interface NozzlePreset {
+  nozzle: number
+  /** Test-printed on the lab's printer (the calibration kit, calibrate.html, produces rows for this table). */
+  tested: boolean
+  layerHeight: number
+  firstLayerHeight: number
+  feedrate: number
+  flow: number
+  baseSpacing: number
+  baseFlow: number
+  extrusionK?: number
+}
+
 /**
  * One preset per nozzle, applied when a nozzle is picked. Only 8 mm has been test-printed (Dec 2026); the others
- * scale its layer height (3.5 / 8 of the nozzle) and use the nozzle as the base line width. Edit here as the lab
- * tests more nozzles.
+ * scale its layer height (3.5 / 8 of the nozzle) and use the nozzle as the base line width. Replace a row with the
+ * calibration kit's suggestion (Copy code) once that nozzle has been tested.
  */
-export const NOZZLE_PRESETS: { nozzle: number; tested: boolean; layerHeight: number; firstLayerHeight: number; feedrate: number; flow: number; baseSpacing: number; baseFlow: number }[] = [
-  2, 3, 4, 5, 6, 8,
-].map((n) => ({
-  nozzle: n,
-  tested: n === 8,
-  layerHeight: Math.round(n * (3.5 / 8) * 10) / 10,
-  firstLayerHeight: firstLayerFor(n),
-  feedrate: 700,
-  flow: 1,
-  baseSpacing: n,
-  baseFlow: 1,
-}))
+export const NOZZLE_PRESETS: NozzlePreset[] = [
+  { nozzle: 2, tested: false, layerHeight: 0.9, firstLayerHeight: 0.8, feedrate: 700, flow: 1, baseSpacing: 2, baseFlow: 1 },
+  { nozzle: 3, tested: false, layerHeight: 1.3, firstLayerHeight: 1.2, feedrate: 700, flow: 1, baseSpacing: 3, baseFlow: 1 },
+  { nozzle: 4, tested: false, layerHeight: 1.8, firstLayerHeight: 1.6, feedrate: 700, flow: 1, baseSpacing: 4, baseFlow: 1 },
+  { nozzle: 5, tested: false, layerHeight: 2.2, firstLayerHeight: 2, feedrate: 700, flow: 1, baseSpacing: 5, baseFlow: 1 },
+  { nozzle: 6, tested: false, layerHeight: 2.6, firstLayerHeight: 2.4, feedrate: 700, flow: 1, baseSpacing: 6, baseFlow: 1 },
+  { nozzle: 8, tested: true, layerHeight: 3.5, firstLayerHeight: 3.2, feedrate: 700, flow: 1, baseSpacing: 8, baseFlow: 1 },
+]
 
 /** Default first layer: 40 % of the nozzle, to 0.1 mm. */
 export function firstLayerFor(nozzle: number): number {
@@ -100,8 +113,11 @@ export function firstLayerFor(nozzle: number): number {
 export function nozzlePreset(n: number): Partial<PrintSettings> {
   const p = NOZZLE_PRESETS.find((q) => q.nozzle === n)
   if (!p) return { nozzle: n, baseSpacing: n, firstLayerHeight: firstLayerFor(n) }
-  const { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow } = p
-  return { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow }
+  const { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow, extrusionK } = p
+  // Once any nozzle has its own k, picking a nozzle sets k too (its own, or the default), so one nozzle's k never
+  // carries over to another. Until then, picking a nozzle leaves k alone (it may hold a "Calibrate from a print" value).
+  const perNozzleK = NOZZLE_PRESETS.some((q) => q.extrusionK)
+  return { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow, ...(perNozzleK ? { extrusionK: extrusionK ?? DEFAULT_K } : {}) }
 }
 
 export function defaultPrint(): PrintSettings {
@@ -114,7 +130,7 @@ export function defaultPrint(): PrintSettings {
     travelFeedrate: 2500,
     flow: 1,
     // Calibrated on the WASP 40100 (9 Dec 2026): 8 mm nozzle, 3.5 mm layers → ≈0.49 E/mm looked right.
-    extrusionK: 0.0175,
+    extrusionK: DEFAULT_K,
     pointsPerRev: 200,
     baseLayers: 3,
     baseMode: 'oversized',

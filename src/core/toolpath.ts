@@ -2,7 +2,7 @@ import { getPrinter } from './printers'
 import { makeSurface, type Surface } from './surface'
 import { textureFeaturesAround, textureMaxOffset } from './textures'
 import { sectionRadius } from './outline'
-import type { Project, Warning } from './types'
+import type { PrintSettings, Project, Warning } from './types'
 
 export const MoveKind = { Travel: 0, Base: 1, Wall: 2 } as const
 export type MoveKind = (typeof MoveKind)[keyof typeof MoveKind]
@@ -37,12 +37,15 @@ export interface Toolpath {
   time: Float32Array
   stats: ToolpathStats
   warnings: Warning[]
+  /** Comments written into the G-code before move `at` (the calibration tests name their bands and lines). */
+  labels?: { at: number; text: string }[]
 }
 
 const MAX_WALL_POINTS = 1_200_000
 const MAX_BASE_POINTS = 400_000
 
-class Builder {
+/** Collects moves as plain arrays; `packToolpath` turns them into a Toolpath's typed arrays. */
+export class Builder {
   pos: number[] = []
   e: number[] = []
   feed: number[] = []
@@ -60,6 +63,42 @@ class Builder {
   get count() {
     return this.e.length
   }
+}
+
+/**
+ * The typed arrays, times and totals of a finished move list. `wallFrom` is the first wall move (for the vase's own
+ * widest point); radii are measured from the print origin.
+ */
+export function packToolpath(b: Builder, print: Pick<PrintSettings, 'originX' | 'originY' | 'extrusionK' | 'flow'>, wallFrom = 0) {
+  const ox = print.originX
+  const oy = print.originY
+  const count = b.count
+  const pos = new Float32Array(b.pos)
+  const e = new Float32Array(b.e)
+  const feed = new Float32Array(b.feed)
+  const kind = new Uint8Array(b.kind)
+  const time = new Float32Array(count)
+  let t = 0
+  let printLength = 0
+  let totalE = 0
+  let maxR = 0 // widest point of everything printed (for the bed check)
+  let wallR = 0 // widest point of the wall itself (for the stats)
+  for (let i = 0; i < count; i++) {
+    const x = pos[i * 3] - ox
+    const y = pos[i * 3 + 1] - oy
+    const rr = Math.hypot(x, y)
+    maxR = Math.max(maxR, rr)
+    if (i >= wallFrom) wallR = Math.max(wallR, rr)
+    if (i > 0) {
+      const len = Math.hypot(pos[i * 3] - pos[i * 3 - 3], pos[i * 3 + 1] - pos[i * 3 - 2], pos[i * 3 + 2] - pos[i * 3 - 1])
+      t += (len / Math.max(feed[i], 1)) * 60
+      if (kind[i] !== MoveKind.Travel) printLength += len
+    }
+    totalE += e[i]
+    time[i] = t
+  }
+  const volume = totalE / Math.max(print.extrusionK * print.flow, 1e-9) / 1000
+  return { count, pos, e, feed, kind, time, t, printLength, totalE, maxR, wallR, volume }
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5)) // ≈137.5°, spreads ring seams between layer pairs
@@ -543,32 +582,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   }
 
   // --- Pack + stats
-  const count = b.count
-  const pos = new Float32Array(b.pos)
-  const e = new Float32Array(b.e)
-  const feed = new Float32Array(b.feed)
-  const kind = new Uint8Array(b.kind)
-  const time = new Float32Array(count)
-  let t = 0
-  let printLength = 0
-  let totalE = 0
-  let maxR = 0 // widest point of everything printed (for the bed check)
-  let wallR = 0 // widest point of the vase itself (for the stats)
-  for (let i = 0; i < count; i++) {
-    const x = pos[i * 3] - ox
-    const y = pos[i * 3 + 1] - oy
-    const rr = Math.hypot(x, y)
-    maxR = Math.max(maxR, rr)
-    if (i >= wallFrom) wallR = Math.max(wallR, rr)
-    if (i > 0) {
-      const len = Math.hypot(pos[i * 3] - pos[i * 3 - 3], pos[i * 3 + 1] - pos[i * 3 - 2], pos[i * 3 + 2] - pos[i * 3 - 1])
-      t += (len / Math.max(feed[i], 1)) * 60
-      if (kind[i] !== MoveKind.Travel) printLength += len
-    }
-    totalE += e[i]
-    time[i] = t
-  }
-  const volume = (totalE / Math.max(print.extrusionK * print.flow, 1e-9)) / 1000
+  const { count, pos, e, feed, kind, time, t, printLength, totalE, maxR, wallR, volume } = packToolpath(b, print, wallFrom)
 
   // --- Checks
   if (!surface.monotonic && !loft) warnings.push({ level: 'error', text: 'The profile folds back down on itself. Keep control points in rising height order.' })

@@ -3,6 +3,14 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.13.0 · 14 December 2026 {#v0-13-0}
+
+- **A calibration kit** for the nozzles that haven't been test-printed yet. It prints a **flow or feed tower**, a
+  **line matrix** of feed rates × flows, or a **distance test** strip you weigh to measure k. A result sheet goes to
+  the printer with you, a log keeps what you saw, and the kit suggests the nozzle's preset from it. See
+  [Calibration kit](./calibration); open it from Slice → Advanced.
+- A nozzle preset can now carry its own extrusion constant k, once that nozzle has been measured.
+
 ## 0.12.0 · 14 December 2026 {#v0-12-0}
 
 - **A welcome screen.** Each visit opens with a choice: carry on with your last design, or start a new vase (⌘Z / Ctrl+Z

@@ -472,6 +472,10 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
           onChange={(v) => updatePrint({ extrusionK: v })}
           hint={`E per mm = k × layer × nozzle × flow = ${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(3)}`} />
         <CalibrateFromPrinter k={print.extrusionK} onApply={(k) => updatePrint({ extrusionK: k })} />
+        <a href={`${import.meta.env.BASE_URL}calibrate.html`} className="block text-xs font-medium text-accent hover:underline">
+          Open the calibration kit →
+        </a>
+        <p className="-mt-2 text-[11px] leading-snug text-muted">Test prints to calibrate a nozzle's flow, feed rate and k.</p>
         {loftMode && (
           <NumberField label="Max tilt" help="loft.maxSlope" unit="°" value={print.maxSlope} min={1} max={60} step={1} slider={false}
             onChange={(v) => updatePrint({ maxSlope: v })} hint="Non-planar loft: warn when a lap tilts more than this." />

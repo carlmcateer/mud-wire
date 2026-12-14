@@ -44,6 +44,8 @@ function previewHtml(): Plugin {
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
+  // The editor and the calibration kit (clips.html stays dev-only).
+  build: { rollupOptions: { input: { main: 'index.html', calibrate: 'calibrate.html' } } },
   define: { __BUILD_DATE__: JSON.stringify(BUILD_DATE), __PREVIEW__: JSON.stringify(PREVIEW) },
   plugins: [
     saveHelpClips(),

@@ -102,6 +102,8 @@ If you find yourself turning the flow % up or down on the printer to get good wa
 enter that % in **Slice → Advanced → Calibrate from a print**, apply it, and set the printer back to 100%. Your next
 files will be right at 100%. Use **Flow** for small per-clay tweaks.
 
+To calibrate a whole nozzle (flow, feed rate and k) with test prints, use the [calibration kit](./calibration).
+
 ## Start and end G-code {#gcode}
 
 **Slice → Advanced** holds the lines written at the start and end of every file (units, homing and so on) and the

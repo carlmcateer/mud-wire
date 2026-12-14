@@ -2,7 +2,7 @@ import { getPrinter } from './printers'
 import { MoveKind, type Toolpath } from './toolpath'
 import type { Project } from './types'
 
-export const APP_VERSION = '0.12.0'
+export const APP_VERSION = '0.13.0'
 
 const fmt = (v: number, digits: number) => {
   const m = 10 ** digits
@@ -50,7 +50,10 @@ export function generateGcode(project: Project, tp: Toolpath): string {
     '',
   ]
   let section = -1
+  const labels = new Map<number, string[]>()
+  for (const l of tp.labels ?? []) labels.set(l.at, [...(labels.get(l.at) ?? []), l.text])
   for (let i = 0; i < tp.count; i++) {
+    for (const t of labels.get(i) ?? []) out.push(c(t))
     const x = fmt(tp.pos[i * 3], 3)
     const y = fmt(tp.pos[i * 3 + 1], 3)
     const z = fmt(tp.pos[i * 3 + 2], 3)

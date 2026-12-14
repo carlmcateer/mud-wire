@@ -56,6 +56,42 @@ export const HELP = {
     clip: true,
     docs: 'getting-started#shape',
   },
+  // Calibration kit (calibrate.html)
+  'calib.setup': {
+    title: 'Test settings',
+    body: 'The nozzle and settings every test is printed with. Picking a nozzle loads its current preset; change the layer height or k here to test other values.',
+    docs: 'calibration#setup',
+  },
+  'calib.flowTower': {
+    title: 'Flow tower',
+    body: 'A cylinder whose bands step through flow values at one feed rate. A bump marks the start of each band. Pick the band with the best wall: even, no gaps, no bulging.',
+    docs: 'calibration#tower',
+  },
+  'calib.feedTower': {
+    title: 'Feed tower',
+    body: 'The same tower, stepping the feed rate instead of the flow. Pick the fastest band that still builds a clean, unbroken wall.',
+    docs: 'calibration#tower',
+  },
+  'calib.matrix': {
+    title: 'Line matrix',
+    body: 'One layer of lines on the bed: rows are feed rates, columns are flows. Quick and cheap on clay. Pick the line with the best bead: full width, no tearing, no blobs.',
+    docs: 'calibration#matrix',
+  },
+  'calib.distance': {
+    title: 'Distance test',
+    body: 'A strip of known length printed at flow 1. Lift it off, weigh it, and the kit works out k, the clay pushed per unit of E, for this nozzle and clay.',
+    docs: 'calibration#distance',
+  },
+  'calib.record': {
+    title: 'Record a result',
+    body: 'Note which band or line looked best (or the strip’s weight) once the test is printed. Results stay in this browser; export the log to keep or share it.',
+    docs: 'calibration#results',
+  },
+  'calib.suggest': {
+    title: 'Preset suggestion',
+    body: 'The nozzle preset the newest results point to. Copy it into the app’s nozzle table to make it the tested preset for everyone, or try it in the editor first.',
+    docs: 'calibration#results',
+  },
   'ui.mode': {
     title: 'Simple and Advanced',
     body: 'Simple shows what a first vase needs. Advanced shows every control. A hidden setting that has been changed stays visible, tagged Advanced, so nothing changes the print out of sight.',

@@ -44,6 +44,12 @@ The data flows in one direction:
   - `src/io/summary.ts`;
   - `src/io/report.ts`, the PDF via lazy-loaded jsPDF, rendered offscreen with three.js.
 
+### Calibration kit
+
+- `calibrate.html` (a second Vite entry, `src/calibrate/`) is the calibration kit: flow/feed towers, a line matrix and a weighed distance test, for nozzles that aren't `tested` yet.
+- The generators live in `src/core/calibration.ts` and return ordinary `Toolpath`s (via `Builder` / `packToolpath` from `toolpath.ts`). `Toolpath.labels` become G-code comments.
+- Results are logged in their own store (`mud-wire-calibration-v1`). `suggestPreset` turns them into a `NOZZLE_PRESETS` row; `presetCode` gives the row to paste into `src/core/defaults.ts`. A row with `extrusionK` gives that nozzle its own k.
+
 ### Non-planar loft (experimental, `non-planar` branch)
 
 - `design.source === 'loft'` with `design.loft` (`LoftData`): closed section curves stacked up the vase. Each section has control points `{x, y, dz}` (closed periodic B-splines), a `shape` they came from, and `tilt` / `wave` Z tools. `src/core/loft.ts` holds the geometry; the bottom section is forced flat by `sanitizeLoft`.
