@@ -104,6 +104,21 @@ export const CLIPS: ClipSpec[] = [
   },
 
   // Start and form
+  // "Your first vase" guide: the Vase preset (the design the later steps texture and slice), its belly pulled out
+  // in the Profile view while the 3D follows.
+  {
+    id: 'guide.shape',
+    view: 'split',
+    seconds: 5,
+    highlight: 2,
+    at: (u) =>
+      vase((p) => {
+        const q = p.design.points[2]
+        p.design.points[2] = { ...q, r: r1(lerp(q.r - 24, q.r, u)) }
+      }),
+    camera: { spin: 40, el: 16 },
+    caption: () => 'Drag a point: the 3D follows',
+  },
   {
     id: 'start.printer',
     view: 'form',

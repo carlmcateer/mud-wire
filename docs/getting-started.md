@@ -31,15 +31,13 @@ you if it is too tall or too wide. The WASP 40100 LDM is selected to begin with.
 
 Open the **Form** tab.
 
-1. Pick a **preset** (Vase, Cylinder, Bowl, Bottle or Tulip) as a starting point.
+1. Pick a **preset** (Vase, Cylinder, Bowl, Bottle or Tulip) as a starting point. The clips in this guide use the Vase.
 2. Set the **Height** and **Max diameter**. These are the size of the *fired* pot.
 3. Check **Shrinkage compensation** matches your clay (13% to begin with). Mud Wire prints the vase larger so it
    shrinks to your size.
 4. In the **Profile** view, drag the orange points to change the outline.
 
-<Clip id="form.presets" caption="The presets: Vase, Cylinder, Bowl, Bottle and Tulip." />
-
-<Clip id="form.points" caption="Each control point pulls the curve towards it." />
+<Clip id="guide.shape" caption="Pulling out the Vase's belly in the Profile view (left); the 3D form follows (right)." />
 
 More in [Form](./form).
 

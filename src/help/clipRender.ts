@@ -22,7 +22,8 @@ let Hv = CLIP_H
 const FPS = 24
 const BG = '#0b0b0d'
 
-export type ClipView = 'form' | 'revolve' | 'toolpath' | 'draw' | 'preview' | 'profile'
+/** 'split': the Profile view on the left and the same design in 3D on the right, changing together. */
+export type ClipView = 'form' | 'revolve' | 'toolpath' | 'draw' | 'preview' | 'profile' | 'split'
 
 export interface CameraSpec {
   /** Azimuth at the start, degrees (0 looks at the vase's +X side, where attractors at 0° sit). */
@@ -218,14 +219,19 @@ function build(view: ClipView, p: Project, spec: ClipSpec): Built {
 
 // --- Profile view, drawn in 2D -------------------------------------------------------------------------------
 
-function drawProfile(ctx: CanvasRenderingContext2D, p: Project, frame: { H: number; R: number }, highlight?: number) {
+/** The Profile view, drawn across the canvas or into its left `w` pixels. */
+function drawProfile(ctx: CanvasRenderingContext2D, p: Project, frame: { H: number; R: number }, highlight?: number, w = W) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, w, Hv)
+  ctx.clip()
   ctx.fillStyle = BG
-  ctx.fillRect(0, 0, W, Hv)
+  ctx.fillRect(0, 0, w, Hv)
   const scale = 1 / (1 - p.design.shrinkage / 100)
   const lut = buildProfile(p.design.points, 300)
   const pad = 30
-  const k = Math.min((Hv - 2 * pad) / (frame.H * 1.02), (W - 2 * pad) / (frame.R * 2 * 1.05))
-  const cx = W / 2
+  const k = Math.min((Hv - 2 * pad) / (frame.H * 1.02), (w - 2 * pad) / (frame.R * 2 * 1.05))
+  const cx = w / 2
   const by = Hv - pad + 6
   const X = (r: number) => cx + r * k
   const Y = (z: number) => by - z * k
@@ -235,13 +241,13 @@ function drawProfile(ctx: CanvasRenderingContext2D, p: Project, frame: { H: numb
   for (let g = 0; g <= frame.H * 1.1; g += 50) {
     ctx.beginPath()
     ctx.moveTo(0, Y(g))
-    ctx.lineTo(W, Y(g))
+    ctx.lineTo(w, Y(g))
     ctx.stroke()
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.12)'
   ctx.beginPath()
   ctx.moveTo(0, by)
-  ctx.lineTo(W, by)
+  ctx.lineTo(w, by)
   ctx.moveTo(cx, 0)
   ctx.lineTo(cx, by)
   ctx.stroke()
@@ -288,6 +294,7 @@ function drawProfile(ctx: CanvasRenderingContext2D, p: Project, frame: { H: numb
     ctx.lineWidth = 2
     ctx.stroke()
   })
+  ctx.restore()
 }
 
 function drawCaption(ctx: CanvasRenderingContext2D, text: string) {
@@ -450,6 +457,11 @@ export async function renderSequence(specs: ClipSpec[], opts: SequenceOptions = 
         profileFrame.R = Math.max(profileFrame.R, lut.maxR * sc)
       }
       const cam = spec.camera ?? {}
+      // A split clip renders the 3D into the right half.
+      const split = spec.view === 'split'
+      const vw = split ? W / 2 : W
+      renderer.setSize(vw, Hv, false)
+      camera.aspect = vw / Hv
       const vol = spec.volume ? buildVolume(spec.volume.diameter, spec.volume.height) : null
       if (vol) volume.add(vol.group)
 
@@ -491,7 +503,12 @@ export async function renderSequence(specs: ClipSpec[], opts: SequenceOptions = 
           camera.far = dist * 10
           camera.updateProjectionMatrix()
           renderer.render(scene, camera)
-          ctx.drawImage(renderer.domElement, 0, 0, W, Hv)
+          ctx.drawImage(renderer.domElement, W - vw, 0, vw, Hv)
+          if (split) {
+            drawProfile(ctx, p, profileFrame, spec.highlight, W / 2)
+            ctx.fillStyle = 'rgba(255,255,255,0.12)'
+            ctx.fillRect(W / 2, 0, 1, Hv)
+          }
         }
         drawCaption(ctx, spec.caption(p, u))
         if (opts.chips) {

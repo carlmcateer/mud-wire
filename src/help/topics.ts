@@ -50,6 +50,12 @@ export const HELP = {
     clip: true,
     docs: 'getting-started',
   },
+  'guide.shape': {
+    title: 'Shape it',
+    body: 'Drag a control point in the Profile view and the 3D form follows.',
+    clip: true,
+    docs: 'getting-started#shape',
+  },
   'ui.mode': {
     title: 'Simple and Advanced',
     body: 'Simple shows what a first vase needs. Advanced shows every control. A hidden setting that has been changed stays visible, tagged Advanced, so nothing changes the print out of sight.',
