@@ -93,8 +93,11 @@ softer but can overshoot between widely different sections. G3 needs at least 5 
 
 ## Limits and warnings {#limits}
 
-- **Layer thickness.** Layers thinner than 40 % or thicker than 160 % of the layer height get a warning: thin ones
-  may not stick, thick ones need more clay than the nozzle lays well. Turn on the **flow heatmap** (Review → Inspect)
+- **Layer thickness.** The stats panel (top right) shows the thinnest and thickest layer live, with a bar against
+  the limits. It is highlighted while you edit the sections. Layers thinner than **25 %** or thicker than **200 %**
+  of the layer height get a warning: thin ones may not stick, thick ones need more clay than the nozzle lays well.
+  Set both limits under **Thinnest layer** and **Thickest layer** (Slicing → Advanced). A layer below half the
+  thinnest limit, or thicker than the nozzle diameter, is an error. Turn on the **flow heatmap** (Review → Inspect)
   to see where: with a loft it shows the layer thickness round every lap. Its **Auto** range fits the colours to your
   loft, so a few per cent of difference shows; pick **±50 %** for a coarser view that's the same for every design.
 - **Tilt.** Laps that tilt more than **Max tilt** (Slicing → Advanced, 15° to start with) get a warning: the side

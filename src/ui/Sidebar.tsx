@@ -466,7 +466,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       </Section>
 
       <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} help="slice.k"
-        advanced={{ inUse: print.extrusionK !== ref.extrusionK || (loftMode && print.maxSlope !== ref.maxSlope) || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
+        advanced={{ inUse: print.extrusionK !== ref.extrusionK || (loftMode && (print.maxSlope !== ref.maxSlope || print.minLayerPct !== ref.minLayerPct || print.maxLayerPct !== ref.maxLayerPct)) || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
           || print.startGcode !== DEFAULT_START_GCODE || print.endGcode !== DEFAULT_END_GCODE }}>
         <NumberField label="Extrusion calibration (k)" help="slice.k" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
           onChange={(v) => updatePrint({ extrusionK: v })}
@@ -479,6 +479,14 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         {loftMode && (
           <NumberField label="Max tilt" help="loft.maxSlope" unit="°" value={print.maxSlope} min={1} max={60} step={1} slider={false}
             onChange={(v) => updatePrint({ maxSlope: v })} hint="Non-planar loft: warn when a lap tilts more than this." />
+        )}
+        {loftMode && (
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label="Thinnest layer" help="loft.layerLimits" unit="%" value={print.minLayerPct} min={5} max={95} step={5} slider={false}
+              onChange={(v) => updatePrint({ minLayerPct: v })} hint={`= ${((print.minLayerPct / 100) * print.layerHeight).toFixed(1)} mm`} />
+            <NumberField label="Thickest layer" help="loft.layerLimits" unit="%" value={print.maxLayerPct} min={105} max={400} step={5} slider={false}
+              onChange={(v) => updatePrint({ maxLayerPct: v })} hint={`= ${((print.maxLayerPct / 100) * print.layerHeight).toFixed(1)} mm`} />
+          </div>
         )}
         <NumberField label="Travel feedrate" help="slice.travel" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
         <div className="grid grid-cols-2 gap-3">

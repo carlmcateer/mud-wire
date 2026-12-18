@@ -22,6 +22,31 @@ export interface ToolpathStats {
   time: number
   /** Approximate clay bead volume, cm³. */
   volume: number
+  /** Non-planar loft only: thinnest and thickest layer, the limits and where the extremes are, all mm. */
+  layers?: LayerRange
+}
+
+export interface LayerRange {
+  /** Thinnest and thickest layer, mm. */
+  min: number
+  max: number
+  /** Limits from the print settings (minLayerPct, maxLayerPct of the layer height), mm. */
+  lo: number
+  hi: number
+  /** Heights of the thinnest and thickest layer, mm. */
+  minZ: number
+  maxZ: number
+  /** The set layer height and the nozzle diameter, mm. */
+  layer: number
+  nozzle: number
+}
+
+/** How bad a layer range is: warn outside the limits; error below half the min limit or thicker than the nozzle. */
+export function layerLevel(r: LayerRange): { thin: 'ok' | 'warn' | 'error'; thick: 'ok' | 'warn' | 'error' } {
+  return {
+    thin: r.min < r.lo / 2 ? 'error' : r.min < r.lo ? 'warn' : 'ok',
+    thick: r.max > r.nozzle ? 'error' : r.max > r.hi ? 'warn' : 'ok',
+  }
 }
 
 /**
@@ -473,6 +498,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   // With no base the flat lap is the first layer, only `f` thick.
   const flatFactor = baseCount > 0 ? 1 : f / h
   const loft = surface.loft && surface.loftRadius ? { F: surface.loft, radius: surface.loftRadius } : null
+  let layers: LayerRange | undefined
 
   if (loft) {
     // Non-planar loft: the spiral climbs in the loft parameter t, not in height. Each lap blends between the
@@ -512,6 +538,10 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     let thickZ: [number, number] = [Infinity, -Infinity]
     let minRatio = Infinity
     let maxRatio = 0
+    let minAt = 0
+    let maxAt = 0
+    const loR = (print.minLayerPct ?? 25) / 100
+    const hiR = (print.maxLayerPct ?? 200) / 100
     let steep = 0
     let steepest = 0
     const slopeLimit = Math.tan(((print.maxSlope ?? 15) * Math.PI) / 180)
@@ -525,12 +555,18 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
       wallTo(x, y, z, ratio)
       if (i > N) {
         // Past the first lap's ramp: check thickness and tilt.
-        minRatio = Math.min(minRatio, ratio)
-        maxRatio = Math.max(maxRatio, ratio)
-        if (ratio < 0.4) {
+        if (ratio < minRatio) {
+          minRatio = ratio
+          minAt = z
+        }
+        if (ratio > maxRatio) {
+          maxRatio = ratio
+          maxAt = z
+        }
+        if (ratio < loR) {
           thin++
           thinZ = [Math.min(thinZ[0], z), Math.max(thinZ[1], z)]
-        } else if (ratio > 1.6) {
+        } else if (ratio > hiR) {
           thick++
           thickZ = [Math.min(thickZ[0], z), Math.max(thickZ[1], z)]
         }
@@ -549,10 +585,17 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     wallRevs = laps + 2
     const mm = (v: [number, number]) => `${v[0].toFixed(0)}–${v[1].toFixed(0)} mm`
     const lapsOf = (count: number) => Math.max(1, Math.round(count / N))
-    if (thin > 0)
-      warnings.push({ level: minRatio < 0.15 ? 'error' : 'warn', text: `Layers thin to ${Math.round(minRatio * 100)} % of the layer height (${lapsOf(thin)} laps' worth, at ${mm(thinZ)}): they may not stick.` })
-    if (thick > 0)
-      warnings.push({ level: maxRatio > 2.5 ? 'error' : 'warn', text: `Layers thicken to ${Math.round(maxRatio * 100)} % of the layer height (${lapsOf(thick)} laps' worth, at ${mm(thickZ)}): more clay than the nozzle may lay well.` })
+    if (Number.isFinite(minRatio)) {
+      layers = { min: minRatio * h, max: maxRatio * h, lo: loR * h, hi: hiR * h, minZ: minAt, maxZ: maxAt, layer: h, nozzle: print.nozzle }
+      const lv = layerLevel(layers)
+      if (thin > 0)
+        warnings.push({ level: lv.thin === 'error' ? 'error' : 'warn', text: `Layers thin to ${layers.min.toFixed(1)} mm (${Math.round(minRatio * 100)} % of the layer height; limit ${Math.round(loR * 100)} %, ${lapsOf(thin)} laps' worth, at ${mm(thinZ)}): they may not stick.` })
+      if (thick > 0 || lv.thick === 'error')
+        warnings.push({
+          level: lv.thick === 'error' ? 'error' : 'warn',
+          text: `Layers thicken to ${layers.max.toFixed(1)} mm (${Math.round(maxRatio * 100)} % of the layer height; limit ${Math.round(hiR * 100)} %, ${lapsOf(Math.max(thick, 1))} laps' worth, at ${mm(thick > 0 ? thickZ : [maxAt, maxAt])})${lv.thick === 'error' ? `: thicker than the ${print.nozzle} mm nozzle can lay.` : ': more clay than the nozzle may lay well.'}`,
+        })
+    }
     if (steep > 0)
       warnings.push({ level: 'warn', text: `Laps tilt up to ${((Math.atan(steepest) * 180) / Math.PI).toFixed(0)}° (limit ${print.maxSlope ?? 15}°): the nozzle may touch the laps below.` })
     if (!F.monotonic) warnings.push({ level: 'error', text: `The loft folds back on itself${F.foldZ !== null ? ` near ${F.foldZ.toFixed(0)} mm` : ''}: move the Z offsets of neighbouring sections further apart.` })
@@ -618,6 +661,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
       totalE,
       time: t,
       volume,
+      ...(layers ? { layers } : {}),
     },
   }
 }

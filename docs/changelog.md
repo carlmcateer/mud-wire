@@ -3,6 +3,14 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.14.0 · 18 December 2026 {#v0-14-0}
+
+- **Live layer heights on a non-planar loft.** The stats panel shows the thinnest and thickest layer as you edit,
+  with a bar against the limits, highlighted while the sections are open in the Profile view.
+- Thin and thick layer warnings now default to **25 %** and **200 %** of the layer height (they were 40 % and 160 %).
+  Set them under Slicing → Advanced. A layer thicker than the nozzle is now an error. See
+  [Limits and warnings](./non-planar#limits).
+
 ## 0.13.0 · 14 December 2026 {#v0-13-0}
 
 - **A calibration kit** for the nozzles that haven't been test-printed yet. It prints a **flow or feed tower**, a

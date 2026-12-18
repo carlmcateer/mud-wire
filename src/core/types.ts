@@ -222,6 +222,10 @@ export interface PrintSettings {
   baseFlow: number
   /** Non-planar loft: warn when a lap tilts more than this, degrees (the nozzle may touch the laps below). */
   maxSlope: number
+  /** Non-planar loft: warn when a layer is thinner than this, % of the layer height. */
+  minLayerPct: number
+  /** Non-planar loft: warn when a layer is thicker than this, % of the layer height. */
+  maxLayerPct: number
   /** Bed coordinates of the vase axis. */
   originX: number
   originY: number

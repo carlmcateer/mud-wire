@@ -3,11 +3,10 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.13.0',
+  version: '0.14.0',
   bullets: [
-    'A calibration kit: flow and feed towers, a line matrix and a weigh test to calibrate the other nozzles.',
-    'Results go into a log, and the kit suggests each nozzle’s preset from them.',
-    'A welcome screen with an overview of the whole process, and a clip for every step of Your first vase.',
+    'Non-planar loft: the thinnest and thickest layer, live in the stats panel while you edit the sections.',
+    'Layer warnings at 25 % and 200 % of the layer height, set under Slicing → Advanced; thicker than the nozzle is an error.',
   ],
 }
 

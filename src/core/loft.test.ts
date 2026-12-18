@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultProject, normalizeProject } from './defaults'
+import { defaultProject, normalizeProject, sanitizePrint } from './defaults'
 import { buildLoftField, customOf, linkedPoints, symDelete, symInsert, symMove, symmetrize, defaultLoft, isFlat, resetHeights, resetShape, degreeFor, interpolationWeights, makeSection, polarSection, sanitizeLoft, shapePoints } from './loft'
 import { makeSurface } from './surface'
 import { generateToolpath, MoveKind } from './toolpath'
@@ -207,6 +207,40 @@ describe('loft toolpath', () => {
     expect(tp.warnings.some((w) => /thicken to/.test(w.text))).toBe(true)
     const gentle = generateToolpath(loftProject())
     expect(gentle.warnings.filter((w) => /tilt|thin to|thicken/.test(w.text))).toEqual([])
+  })
+
+  it('reports the layer height range and warns by the limits', () => {
+    const p = loftProject()
+    const tp = generateToolpath(p)
+    const r = tp.stats.layers!
+    expect(r.min).toBeLessThan(p.print.layerHeight)
+    expect(r.max).toBeGreaterThan(p.print.layerHeight)
+    expect(r.lo).toBeCloseTo(0.25 * p.print.layerHeight, 6)
+    expect(r.hi).toBeCloseTo(2 * p.print.layerHeight, 6)
+    expect(tp.warnings.filter((w) => /thin to|thicken/.test(w.text))).toEqual([])
+    // Tighten the limits to just round the set height: both warnings appear, in mm.
+    p.print.maxLayerPct = 101
+    p.print.minLayerPct = 95
+    const tight = generateToolpath(p)
+    expect(tight.warnings.find((w) => /thicken to/.test(w.text))?.level).toBe('warn')
+    expect(tight.warnings.find((w) => /thin to/.test(w.text))?.text).toMatch(/mm \(\d+ % of the layer height; limit 95 %/)
+    // A plain revolve has no range.
+    expect(generateToolpath(defaultProject()).stats.layers).toBeUndefined()
+  })
+
+  it('errors when a layer is thicker than the nozzle', () => {
+    const loft = defaultLoft()
+    loft.sections[2].wave = { count: 3, amp: 70, phase: 0 }
+    const p = loftProject(loft)
+    const tp = generateToolpath(p)
+    expect(tp.stats.layers!.max).toBeGreaterThan(p.print.nozzle)
+    expect(tp.warnings.find((w) => /thicken to/.test(w.text))?.level).toBe('error')
+  })
+
+  it('clamps and fills in the layer limits', () => {
+    expect(sanitizePrint({}).minLayerPct).toBe(25)
+    expect(sanitizePrint({}).maxLayerPct).toBe(200)
+    expect(sanitizePrint({ minLayerPct: 0, maxLayerPct: 9999 })).toMatchObject({ minLayerPct: 5, maxLayerPct: 400 })
   })
 
   it('works with a base and a texture', () => {

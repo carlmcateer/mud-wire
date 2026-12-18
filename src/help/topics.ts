@@ -365,6 +365,11 @@ export const HELP = {
     body: 'Lifts and lowers the section round the vase: 2 waves make a saddle, more a crown. Amplitude is the rise above (and fall below) the section height.',
     docs: 'non-planar#tilt-wave',
   },
+  'loft.layerLimits': {
+    title: 'Layer limits',
+    body: 'On a loft the layers get thinner and thicker round the vase. Warn when a layer is thinner or thicker than these percentages of the layer height. Below half the thinnest limit, or thicker than the nozzle, is an error. The stats panel shows the live range.',
+    docs: 'non-planar#limits',
+  },
   'loft.maxSlope': {
     title: 'Max tilt',
     body: 'Warn when a lap tilts more than this along its path: steep laps can bring the side of the nozzle down onto the clay below. Set it from a test on your printer.',

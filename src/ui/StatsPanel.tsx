@@ -1,6 +1,7 @@
 import { AlertTriangle, Loader2, OctagonAlert } from 'lucide-react'
 import { formatDuration } from '../core/gcode'
-import type { Toolpath } from '../core/toolpath'
+import { layerLevel, type LayerRange, type Toolpath } from '../core/toolpath'
+import { useStore } from '../state/store'
 
 export function StatsPanel({ tp, busy }: { tp: Toolpath; busy?: boolean }) {
   const s = tp.stats
@@ -25,6 +26,7 @@ export function StatsPanel({ tp, busy }: { tp: Toolpath; busy?: boolean }) {
             </div>
           ))}
         </dl>
+        {s.layers && <LayerHeights r={s.layers} />}
       </div>
       {tp.warnings.map((w, i) => (
         <div
@@ -37,6 +39,41 @@ export function StatsPanel({ tp, busy }: { tp: Toolpath; busy?: boolean }) {
           <span>{w.text}</span>
         </div>
       ))}
+    </div>
+  )
+}
+
+const LEVEL_TEXT = { ok: 'text-fg', warn: 'text-warn', error: 'text-danger' } as const
+const LEVEL_BG = { ok: 'bg-accent', warn: 'bg-warn', error: 'bg-danger' } as const
+
+/** Non-planar loft: the thinnest and thickest layer against the limits, highlighted while the sections are edited. */
+function LayerHeights({ r }: { r: LayerRange }) {
+  const editing = useStore((st) => st.view === 'profile' && st.project.design.source === 'loft')
+  const lv = layerLevel(r)
+  const worst = lv.thin === 'error' || lv.thick === 'error' ? 'error' : lv.thin === 'warn' || lv.thick === 'warn' ? 'warn' : 'ok'
+  const scale = Math.max(r.nozzle, r.hi, r.max) * 1.15
+  const x = (v: number) => `${(Math.min(Math.max(v, 0), scale) / scale) * 100}%`
+  const w = (a: number, b: number) => `${((Math.min(b, scale) - Math.min(a, scale)) / scale) * 100}%`
+  return (
+    <div
+      className={`mt-2 rounded-lg border-t border-line pt-2 text-[12px] ${editing ? 'border-transparent bg-accent-soft px-2 pb-2 ring-1 ring-accent' : ''}`}
+      title="Thinnest and thickest layer on the loft. The shaded band is the allowed range (Slicing → Advanced); the tick is the set layer height; the red line is the nozzle diameter."
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-muted">Layer height</span>
+        <span className="font-medium tabular-nums">
+          <span className={LEVEL_TEXT[lv.thin]}>{r.min.toFixed(1)}</span>–<span className={LEVEL_TEXT[lv.thick]}>{r.max.toFixed(1)}</span> mm
+        </span>
+      </div>
+      <div className="relative mt-1.5 h-2.5 rounded-full bg-line/60">
+        <div className="absolute inset-y-0 rounded-full bg-fg/10" style={{ left: x(r.lo), width: w(r.lo, r.hi) }} />
+        <div className={`absolute inset-y-0.5 rounded-full ${LEVEL_BG[worst]}`} style={{ left: x(r.min), width: `max(3px, ${w(r.min, r.max)})` }} />
+        <div className="absolute -inset-y-0.5 w-px bg-fg" style={{ left: x(r.layer) }} />
+        {r.nozzle < scale && <div className="absolute -inset-y-0.5 w-px bg-danger" style={{ left: x(r.nozzle) }} />}
+      </div>
+      <div className="mt-1 text-[10.5px] leading-snug text-muted tabular-nums">
+        limits {r.lo.toFixed(1)}–{r.hi.toFixed(1)} mm · thinnest at {r.minZ.toFixed(0)} mm, thickest at {r.maxZ.toFixed(0)} mm
+      </div>
     </div>
   )
 }
