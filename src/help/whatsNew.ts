@@ -3,10 +3,11 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.14.0',
+  version: '0.15.0',
   bullets: [
-    'Non-planar loft: the thinnest and thickest layer, live in the stats panel while you edit the sections.',
-    'Layer warnings at 25 % and 200 % of the layer height, set under Slicing → Advanced; thicker than the nozzle is an error.',
+    'Non-planar loft: Fit limits lap spacing balances each lap’s thin and thick sides.',
+    'Steady clay flow: the head speeds up over thin layers and slows over thick ones, so the extruder runs evenly.',
+    'The stats panel shows the layer height and feed range live while you edit the sections.',
   ],
 }
 

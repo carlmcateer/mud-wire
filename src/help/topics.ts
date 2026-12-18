@@ -370,6 +370,16 @@ export const HELP = {
     body: 'On a loft the layers get thinner and thicker round the vase. Warn when a layer is thinner or thicker than these percentages of the layer height. Below half the thinnest limit, or thicker than the nozzle, is an error. The stats panel shows the live range.',
     docs: 'non-planar#limits',
   },
+  'loft.spacing': {
+    title: 'Lap spacing',
+    body: 'Fit limits: each lap climbs as far as balances its thin and thick sides round the vase, keeping the thick side under the thickest-layer limit, so where the loft climbs unevenly you get fewer, fuller laps. Even: every lap climbs the loft by the same step, as before.',
+    docs: 'non-planar#spacing',
+  },
+  'loft.steadyFlow': {
+    title: 'Steady clay flow',
+    body: 'The extruder can\'t speed up and slow down within a lap. With this on, the head speeds up over thin layers and slows over thick ones, so the clay comes out at a steady rate. Slowest and fastest are % of the feedrate; beyond them the flow changes instead.',
+    docs: 'non-planar#steady-flow',
+  },
   'loft.maxSlope': {
     title: 'Max tilt',
     body: 'Warn when a lap tilts more than this along its path: steep laps can bring the side of the nozzle down onto the clay below. Set it from a test on your printer.',

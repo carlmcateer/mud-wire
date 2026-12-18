@@ -24,6 +24,8 @@ export interface ToolpathStats {
   volume: number
   /** Non-planar loft only: thinnest and thickest layer, the limits and where the extremes are, all mm. */
   layers?: LayerRange
+  /** Non-planar loft only: slowest and fastest wall feed, mm/min (they differ with steady clay flow). */
+  loftFeed?: { min: number; max: number }
 }
 
 export interface LayerRange {
@@ -490,15 +492,16 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     }
     wallFrom = b.count - 1
   }
-  const wallTo = (x: number, y: number, z: number, factor: number) => {
+  const wallTo = (x: number, y: number, z: number, factor: number, feed = print.feedrate) => {
     const [px, py, pz] = b.last()
     const len = Math.hypot(x - px, y - py, z - pz)
-    b.push(x, y, z, len * ePerMm * Math.max(factor, 0), print.feedrate, MoveKind.Wall)
+    b.push(x, y, z, len * ePerMm * Math.max(factor, 0), feed, MoveKind.Wall)
   }
   // With no base the flat lap is the first layer, only `f` thick.
   const flatFactor = baseCount > 0 ? 1 : f / h
   const loft = surface.loft && surface.loftRadius ? { F: surface.loft, radius: surface.loftRadius } : null
   let layers: LayerRange | undefined
+  let loftFeed: { min: number; max: number } | undefined
 
   if (loft) {
     // Non-planar loft: the spiral climbs in the loft parameter t, not in height. Each lap blends between the
@@ -518,17 +521,44 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
       else hi = mid
     }
     const t0 = lo
-    const laps = Math.max(1, Math.ceil((F.meanTop - z0) / h))
-    const dt = (1 - t0) / laps
+    const evenLaps = Math.max(1, Math.ceil((F.meanTop - z0) / h))
     // Small correction so the first lap is exactly flat at z0, fading out by the rim.
     const Z = (theta: number, t: number) => F.zAt(theta, t) + (z0 - F.zAt(theta, t0)) * (1 - (t - t0) / Math.max(1 - t0, 1e-9))
-    const point = (theta: number, t: number): [number, number, number] => {
-      const r = radius(theta, t, (t - t0) / dt)
+    const loR = (print.minLayerPct ?? 25) / 100
+    const hiR = (print.maxLayerPct ?? 200) / 100
+    // Lap starts in t: T[0] = t0 … T[laps] = 1. Even: equal steps. Fit: each lap's step is chosen from how fast the
+    // loft climbs round that lap, so its thinnest and thickest points stay inside the layer limits where they can.
+    const T = lapStarts(print.loftSpacing === 'even', t0, evenLaps, (t, dt) => {
+      const g: number[] = []
+      for (let k = 0; k < 72; k++) {
+        const th = (k / 72) * Math.PI * 2
+        g.push(Z(th, Math.min(t + dt, 1)) - Z(th, t))
+      }
+      return g
+    }, { h, lo: loR * h, hi: hiR * h })
+    const laps = T.length - 1
+    /** t at spiral sample i (lap i / N); i ≤ 0 is the flat first lap. */
+    const tOf = (i: number) => {
+      if (i <= 0) return t0
+      const k = Math.floor(i / N)
+      if (k >= laps) return 1
+      return T[k] + ((i - k * N) / N) * (T[k + 1] - T[k])
+    }
+    const point = (theta: number, t: number, lap: number): [number, number, number] => {
+      const r = radius(theta, t, lap)
       return [ox + r * Math.cos(theta), oy + r * Math.sin(theta), Z(theta, t)]
     }
-    startWall((th) => point(th, t0))
+    // Steady clay flow: the feed follows 1 / thickness, so E per second (the auger's speed) stays the same and only
+    // the head speeds up on thin layers and slows down on thick ones, within the feed limits.
+    const steady = print.steadyFlow ?? true
+    const feedLo = (print.feedrate * (print.minFeedPct ?? 50)) / 100
+    const feedHi = (print.feedrate * (print.maxFeedPct ?? 250)) / 100
+    const feedFor = (factor: number) => (steady ? Math.min(Math.max(print.feedrate / Math.max(factor, 1e-6), feedLo), feedHi) : print.feedrate)
+    let feedMin = Infinity
+    let feedMax = 0
+    startWall((th) => point(th, t0, 0))
     for (let i = 1; i <= N; i++) {
-      const [x, y] = point(wallStart + i * dTheta, t0)
+      const [x, y] = point(wallStart + i * dTheta, t0, 0)
       wallTo(x, y, z0, flatFactor)
     }
     // Thickness of the lap at (theta, t): the gap down to the lap below at the same angle.
@@ -540,21 +570,22 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     let maxRatio = 0
     let minAt = 0
     let maxAt = 0
-    const loR = (print.minLayerPct ?? 25) / 100
-    const hiR = (print.maxLayerPct ?? 200) / 100
     let steep = 0
     let steepest = 0
     const slopeLimit = Math.tan(((print.maxSlope ?? 15) * Math.PI) / 180)
     const total = laps * N
     for (let i = 1; i <= total; i++) {
       const theta = wallStart + (N + i) * dTheta
-      const t = t0 + (i / N) * dt
-      const [x, y, z] = point(theta, t)
-      const ratio = (z - Z(theta, Math.max(t - dt, t0))) / h
+      const t = tOf(i)
+      const [x, y, z] = point(theta, t, i / N)
+      const ratio = (z - Z(theta, tOf(i - N))) / h
       const [px, py, pz] = b.last()
-      wallTo(x, y, z, ratio)
+      const feed = feedFor(ratio)
+      wallTo(x, y, z, ratio, feed)
       if (i > N) {
         // Past the first lap's ramp: check thickness and tilt.
+        feedMin = Math.min(feedMin, feed)
+        feedMax = Math.max(feedMax, feed)
         if (ratio < minRatio) {
           minRatio = ratio
           minAt = z
@@ -579,10 +610,12 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     // Rim: one more lap along the top section, tapering to nothing (the lap below rises to meet it).
     for (let i = 1; i <= N; i++) {
       const theta = wallStart + (N + total + i) * dTheta
-      const [x, y, z] = point(theta, 1)
-      wallTo(x, y, z, (z - Z(theta, 1 - dt + (i / N) * dt)) / h)
+      const [x, y, z] = point(theta, 1, laps)
+      const ratio = (z - Z(theta, tOf(total - N + i))) / h
+      wallTo(x, y, z, ratio, feedFor(Math.max(ratio, 1)))
     }
     wallRevs = laps + 2
+    if (Number.isFinite(feedMin)) loftFeed = { min: feedMin, max: feedMax }
     const mm = (v: [number, number]) => `${v[0].toFixed(0)}–${v[1].toFixed(0)} mm`
     const lapsOf = (count: number) => Math.max(1, Math.round(count / N))
     if (Number.isFinite(minRatio)) {
@@ -662,6 +695,61 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
       time: t,
       volume,
       ...(layers ? { layers } : {}),
+      ...(loftFeed ? { loftFeed } : {}),
     },
   }
+}
+
+/**
+ * Lap starts in the loft parameter t, from t0 to 1. `gaps(t, dt)` gives the gap (mm) round the lap at t for a step dt.
+ * even: `evenLaps` equal steps. Otherwise each step balances the lap: its thinnest and thickest gaps are equally far
+ * from the layer height (geometric mean = h), so where the loft climbs unevenly the thin side gets thicker and the
+ * thick side stays below `hi`. A thin side is raised to `lo` where `hi` allows; the thick side never passes `hi`. The steps are scaled at the end so the last lap ends at t = 1.
+ */
+export function lapStarts(
+  even: boolean,
+  t0: number,
+  evenLaps: number,
+  gaps: (t: number, dt: number) => number[],
+  lim: { h: number; lo: number; hi: number },
+): number[] {
+  const span = 1 - t0
+  const dtEven = span / evenLaps
+  if (even) return Array.from({ length: evenLaps + 1 }, (_, k) => (k === evenLaps ? 1 : t0 + k * dtEven))
+  const T = [t0]
+  let t = t0
+  let dt = dtEven
+  const cap = evenLaps * 4 + 10
+  while (t < 1 - 1e-9 && T.length <= cap) {
+    for (let pass = 0; pass < 4; pass++) {
+      const probe = Math.max(Math.min(dt, 1 - t), 1e-6)
+      const g = gaps(t, probe)
+      const mean = g.reduce((a, v) => a + v, 0) / g.length
+      if (!(mean > 0)) break
+      // Gap per unit of t, round the lap.
+      const a = Math.min(...g) / probe
+      const c = Math.max(...g) / probe
+      if (a <= 0) {
+        // Folding back: no step helps the thin side, so keep the mean gap at the layer height.
+        dt = lim.h / (mean / probe)
+        continue
+      }
+      // Balanced: the thinnest and thickest point equally far from the layer height (their geometric mean is it).
+      dt = lim.h / Math.sqrt(a * c)
+      // Raise a thin side to the lower limit, but never push the thick side past the upper one.
+      // (Aim 2 % inside each limit: the spiral blends one lap's step into the next.)
+      if (a * dt < lim.lo * 1.02) dt = (lim.lo * 1.02) / a
+      dt = Math.min(dt, (lim.hi * 0.98) / c)
+    }
+    dt = Math.max(dt, dtEven / 8)
+    t += dt
+    T.push(t)
+  }
+  // Stretch or shrink every step a little so the last lap ends exactly at the rim: drop the last step when that
+  // stretches less than keeping it squeezes.
+  if (T.length > 2 && T[T.length - 1] - 1 > 1 - T[T.length - 2]) T.pop()
+  const end = T[T.length - 1]
+  if (end - t0 > 0) for (let k = 1; k < T.length; k++) T[k] = t0 + ((T[k] - t0) * span) / (end - t0)
+  T[T.length - 1] = 1
+  return T
 }

@@ -226,6 +226,13 @@ export interface PrintSettings {
   minLayerPct: number
   /** Non-planar loft: warn when a layer is thicker than this, % of the layer height. */
   maxLayerPct: number
+  /** Non-planar loft: 'fit' spaces each lap to keep its layers inside the limits; 'even' climbs the loft evenly. */
+  loftSpacing: 'fit' | 'even'
+  /** Non-planar loft: keep E per second steady by changing the feed with the layer thickness. */
+  steadyFlow: boolean
+  /** Steady flow: slowest and fastest wall feed, % of the feedrate. */
+  minFeedPct: number
+  maxFeedPct: number
   /** Bed coordinates of the vase axis. */
   originX: number
   originY: number

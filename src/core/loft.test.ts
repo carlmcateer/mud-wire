@@ -219,6 +219,8 @@ describe('loft toolpath', () => {
     expect(r.hi).toBeCloseTo(2 * p.print.layerHeight, 6)
     expect(tp.warnings.filter((w) => /thin to|thicken/.test(w.text))).toEqual([])
     // Tighten the limits to just round the set height: both warnings appear, in mm.
+    // (Even spacing: fitted laps would keep the thick side under 101 %.)
+    p.print.loftSpacing = 'even'
     p.print.maxLayerPct = 101
     p.print.minLayerPct = 95
     const tight = generateToolpath(p)
@@ -237,10 +239,82 @@ describe('loft toolpath', () => {
     expect(tp.warnings.find((w) => /thicken to/.test(w.text))?.level).toBe('error')
   })
 
+  /** Like the first test print: a flat bottom section, then a section tilted hard, so one side climbs slowly. */
+  const tiltedLoft = (): LoftData => {
+    const sections = [makeSection(0, circle(120), 2), makeSection(110, circle(120), 2), makeSection(230, circle(120), 2)]
+    sections[1].tilt = { deg: 40, dir: 90 }
+    sections[2].tilt = { deg: 0, dir: 90 }
+    return { continuity: 2, sections }
+  }
+  const gapStats = (p: Project) => {
+    p.print.layerHeight = 3.5
+    p.print.nozzle = 8
+    p.print.firstLayerHeight = 3.2
+    return generateToolpath(p)
+  }
+
+  /** Gaps down to the lap below at every wall point past the first lap. */
+  const gapsOf = (tp: ReturnType<typeof generateToolpath>, N: number) => {
+    let first = 1
+    while (tp.kind[first] !== MoveKind.Wall) first++
+    const g: number[] = []
+    for (let i = first + 2 * N; i < tp.count - N; i++) g.push(tp.pos[i * 3 + 2] - tp.pos[(i - N) * 3 + 2])
+    return g
+  }
+
+  it('balances the laps where the loft climbs unevenly, inside the upper limit', () => {
+    const even = loftProject(tiltedLoft())
+    even.print.loftSpacing = 'even'
+    const fit = loftProject(tiltedLoft())
+    const a = gapsOf(gapStats(even), 180)
+    const b = gapsOf(gapStats(fit), 180)
+    const thin = (g: number[]) => g.filter((v) => v < 0.5 * 3.5).length / g.length
+    expect(thin(a)).toBeGreaterThan(0.05)
+    expect(thin(b)).toBeLessThan(thin(a) * 0.75)
+    expect(Math.max(...b)).toBeLessThanOrEqual(7 + 0.05)
+    expect(gapStats(fit).warnings.some((w) => /thicken to/.test(w.text))).toBe(false)
+    // Fewer, fuller laps.
+    expect(gapStats(fit).stats.revolutions).toBeLessThan(gapStats(even).stats.revolutions)
+  })
+
+  it('spaces a straight loft evenly in either mode', () => {
+    const loft: LoftData = { continuity: 2, sections: [makeSection(0, circle(100), 2), makeSection(150, circle(100), 2)] }
+    const fit = gapsOf(generateToolpath(loftProject(loft)), 180)
+    for (const v of fit) expect(v).toBeCloseTo(3, 1)
+  })
+
+  it('keeps E per second steady by changing the feed, within its limits', () => {
+    const p = loftProject(tiltedLoft())
+    p.print.loftSpacing = 'even'
+    const tp = gapStats(p)
+    const N = 180
+    const F = p.print.feedrate
+    let checked = 0
+    for (let i = 3 * N; i < tp.count - 2 * N; i += 41) {
+      if (tp.kind[i] !== MoveKind.Wall) continue
+      const len = Math.hypot(tp.pos[i * 3] - tp.pos[i * 3 - 3], tp.pos[i * 3 + 1] - tp.pos[i * 3 - 2], tp.pos[i * 3 + 2] - tp.pos[i * 3 - 1])
+      const rate = (tp.e[i] / len) * tp.feed[i]
+      const nominal = p.print.extrusionK * p.print.layerHeight * p.print.nozzle * p.print.flow * F
+      expect(tp.feed[i]).toBeGreaterThanOrEqual(F * 0.5 - 1e-3)
+      expect(tp.feed[i]).toBeLessThanOrEqual(F * 2.5 + 1e-3)
+      if (tp.feed[i] > F * 0.5 + 1 && tp.feed[i] < F * 2.5 - 1) {
+        expect(rate / nominal).toBeCloseTo(1, 2)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(20)
+    expect(tp.stats.loftFeed!.max).toBeGreaterThan(F)
+    p.print.steadyFlow = false
+    const fixed = gapStats(p)
+    expect(fixed.stats.loftFeed).toEqual({ min: F, max: F })
+  })
+
   it('clamps and fills in the layer limits', () => {
     expect(sanitizePrint({}).minLayerPct).toBe(25)
     expect(sanitizePrint({}).maxLayerPct).toBe(200)
     expect(sanitizePrint({ minLayerPct: 0, maxLayerPct: 9999 })).toMatchObject({ minLayerPct: 5, maxLayerPct: 400 })
+    expect(sanitizePrint({})).toMatchObject({ loftSpacing: 'fit', steadyFlow: true, minFeedPct: 50, maxFeedPct: 250 })
+    expect(sanitizePrint({ loftSpacing: 'even', steadyFlow: false, maxFeedPct: 1 })).toMatchObject({ loftSpacing: 'even', steadyFlow: false, maxFeedPct: 100 })
   })
 
   it('works with a base and a texture', () => {

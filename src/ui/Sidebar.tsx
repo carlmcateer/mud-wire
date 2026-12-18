@@ -461,6 +461,26 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
         <NumberField label="Feedrate" help="slice.feedrate" unit="mm/min" value={print.feedrate} min={100} max={5000} step={50} onChange={(v) => updatePrint({ feedrate: v })}
           hint={`${(print.feedrate / 60).toFixed(1)} mm/s`} />
         </Adv>
+        {loftMode && (
+          <>
+            <Row label="Lap spacing" help="loft.spacing">
+              <Segmented<'fit' | 'even'> size="sm" value={print.loftSpacing} onChange={(loftSpacing) => updatePrint({ loftSpacing })}
+                options={[
+                  { value: 'fit', label: 'Fit limits', title: 'Space each lap to balance its thin and thick sides, inside the layer limits' },
+                  { value: 'even', label: 'Even', title: 'Climb the loft in equal steps' },
+                ]} />
+            </Row>
+            <Check label="Steady clay flow" help="loft.steadyFlow" checked={print.steadyFlow} onChange={(steadyFlow) => updatePrint({ steadyFlow })} />
+            {print.steadyFlow && (
+              <>
+                <NumberField label="Slowest feed" help="loft.steadyFlow" unit="%" value={print.minFeedPct} min={10} max={100} step={5} slider={false}
+                  onChange={(v) => updatePrint({ minFeedPct: v })} hint={`${Math.round((print.feedrate * print.minFeedPct) / 100)} mm/min`} />
+                <NumberField label="Fastest feed" help="loft.steadyFlow" unit="%" value={print.maxFeedPct} min={100} max={600} step={10} slider={false}
+                  onChange={(v) => updatePrint({ maxFeedPct: v })} hint={`${Math.round((print.feedrate * print.maxFeedPct) / 100)} mm/min`} />
+              </>
+            )}
+          </>
+        )}
         <NumberField label="Flow" help="slice.flow" unit="×" value={print.flow} min={0.3} max={2} step={0.01} onChange={(v) => updatePrint({ flow: v })}
           hint={`${(print.extrusionK * print.layerHeight * print.nozzle * print.flow).toFixed(2)} E per mm of wall`} />
       </Section>

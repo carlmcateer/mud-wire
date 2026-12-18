@@ -26,7 +26,7 @@ export function StatsPanel({ tp, busy }: { tp: Toolpath; busy?: boolean }) {
             </div>
           ))}
         </dl>
-        {s.layers && <LayerHeights r={s.layers} />}
+        {s.layers && <LayerHeights r={s.layers} feed={s.loftFeed} />}
       </div>
       {tp.warnings.map((w, i) => (
         <div
@@ -47,7 +47,7 @@ const LEVEL_TEXT = { ok: 'text-fg', warn: 'text-warn', error: 'text-danger' } as
 const LEVEL_BG = { ok: 'bg-accent', warn: 'bg-warn', error: 'bg-danger' } as const
 
 /** Non-planar loft: the thinnest and thickest layer against the limits, highlighted while the sections are edited. */
-function LayerHeights({ r }: { r: LayerRange }) {
+function LayerHeights({ r, feed }: { r: LayerRange; feed?: { min: number; max: number } }) {
   const editing = useStore((st) => st.view === 'profile' && st.project.design.source === 'loft')
   const lv = layerLevel(r)
   const worst = lv.thin === 'error' || lv.thick === 'error' ? 'error' : lv.thin === 'warn' || lv.thick === 'warn' ? 'warn' : 'ok'
@@ -73,6 +73,7 @@ function LayerHeights({ r }: { r: LayerRange }) {
       </div>
       <div className="mt-1 text-[10.5px] leading-snug text-muted tabular-nums">
         limits {r.lo.toFixed(1)}–{r.hi.toFixed(1)} mm · thinnest at {r.minZ.toFixed(0)} mm, thickest at {r.maxZ.toFixed(0)} mm
+        {feed && feed.max - feed.min > 1 && <> · feed {Math.round(feed.min)}–{Math.round(feed.max)} mm/min</>}
       </div>
     </div>
   )

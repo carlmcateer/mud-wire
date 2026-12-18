@@ -91,12 +91,38 @@ Both add to the offsets you drag by hand.
 sections: G1 keeps tangents continuous, G2 curvature, G3 the change of curvature as well. Higher continuity looks
 softer but can overshoot between widely different sections. G3 needs at least 5 sections to take full effect.
 
+## Lap spacing {#spacing}
+
+When one side of a section sits much higher than the other, the wall climbs faster on that side. Each lap is then
+thick on the high side and thin on the low side. **Lap spacing** (Slicing) sets how far each lap climbs:
+
+- **Fit limits** (the default) balances each lap: its thinnest and thickest points end up equally far from the layer
+  height. A thin side is raised to the thinnest-layer limit where it can be, and the thick side never passes the
+  thickest-layer limit. Where the loft climbs unevenly you get fewer, fuller laps. Where it climbs evenly, nothing
+  changes.
+- **Even** climbs the loft in equal steps, as before 0.15.
+
+No spacing can change how *uneven* a lap is: that comes from the design. If the readout still shows very thin layers,
+make the tilt between neighbouring sections smaller, or add a section to spread the change out.
+
+## Steady clay flow {#steady-flow}
+
+A clay extruder builds pressure slowly, so it can't follow a lap that asks for a little clay on one side and a lot
+on the other. Thin layers come out torn and patchy. With **Steady clay flow** on (the default), the head speeds up
+over thin layers and slows over thick ones, so the clay comes out at the same rate all the way round. Only the head
+speed changes; each layer still gets the clay its thickness needs.
+
+**Slowest** and **Fastest** limit the speed, as a % of the feedrate (50 % and 250 % to start with). Past them the
+flow changes instead. Test the fastest speed on your printer before raising it: a thin bead laid too fast can
+stretch and not bond. The stats panel shows the feed range the print uses.
+
 ## Limits and warnings {#limits}
 
 - **Layer thickness.** The stats panel (top right) shows the thinnest and thickest layer live, with a bar against
   the limits. It is highlighted while you edit the sections. Layers thinner than **25 %** or thicker than **200 %**
   of the layer height get a warning: thin ones may not stick, thick ones need more clay than the nozzle lays well.
-  Set both limits under **Thinnest layer** and **Thickest layer** (Slicing → Advanced). A layer below half the
+  Set both limits under **Thinnest layer** and **Thickest layer** (Slicing → Advanced); **Fit limits** spacing
+  works to them too. A layer below half the
   thinnest limit, or thicker than the nozzle diameter, is an error. Turn on the **flow heatmap** (Review → Inspect)
   to see where: with a loft it shows the layer thickness round every lap. Its **Auto** range fits the colours to your
   loft, so a few per cent of difference shows; pick **±50 %** for a coarser view that's the same for every design.

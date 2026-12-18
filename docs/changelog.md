@@ -3,6 +3,18 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.15.0 · 18 December 2026 {#v0-15-0}
+
+From the first non-planar test print: where one side of the wall climbed much faster than the other, the thin side
+came out torn and patchy.
+
+- **Fit limits lap spacing** for non-planar lofts (the new default). Each lap climbs as far as balances its thin and
+  thick sides, inside the layer limits, so uneven lofts get fewer, fuller laps. **Even** keeps the old spacing. See
+  [Lap spacing](./non-planar#spacing).
+- **Steady clay flow** for non-planar lofts (on by default). The head speeds up over thin layers and slows over thick
+  ones, so the extruder runs at a steady rate. The speed stays between 50 % and 250 % of the feedrate (adjustable).
+  See [Steady clay flow](./non-planar#steady-flow).
+
 ## 0.14.0 · 18 December 2026 {#v0-14-0}
 
 - **Live layer heights on a non-planar loft.** The stats panel shows the thinnest and thickest layer as you edit,
