@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
@@ -6,7 +6,9 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { getPrinter } from '../core/printers'
 import { MoveKind, type Toolpath } from '../core/toolpath'
-import type { Project } from '../core/types'
+import type { PrintSettings, Project } from '../core/types'
+import { nozzleClearance, type CollisionArea } from '../core/collision'
+import { CollisionPanel } from './CollisionPanel'
 import { Scene } from './Scene'
 import { flowColor } from '../core/flow'
 import { useFlowScale } from './useFlowScale'
@@ -15,7 +17,9 @@ import { FlowLegend } from './FlowLegend'
 import { PlaybackBar, usePlayback } from './Playback'
 import { useResolvedTheme } from './theme'
 
-function colorsFor(tp: Toolpath, dark: boolean, flow: Float32Array | null, span: number) {
+const HIT = new THREE.Color('#ef4444')
+
+function colorsFor(tp: Toolpath, dark: boolean, flow: Float32Array | null, span: number, hits: Float32Array | null) {
   const n = tp.count
   const col = new Float32Array(n * 3)
   const lo = new THREE.Color(dark ? '#7c2d12' : '#9a3412')
@@ -27,6 +31,7 @@ function colorsFor(tp: Toolpath, dark: boolean, flow: Float32Array | null, span:
   for (let i = 0; i < n; i++) {
     const k = tp.kind[i]
     if (k === MoveKind.Travel) c.copy(travel)
+    else if (hits && hits[i] > 0) c.copy(HIT)
     else if (flow) c.setRGB(...flowColor(flow[i], span), THREE.SRGBColorSpace)
     else if (k === MoveKind.Base) c.copy(base)
     else c.copy(lo).lerp(hi, tp.pos[i * 3 + 2] / H)
@@ -37,7 +42,42 @@ function colorsFor(tp: Toolpath, dark: boolean, flow: Float32Array | null, span:
   return col
 }
 
-function Path({ tp, upto, dark, flow, span }: { tp: Toolpath; upto: number; dark: boolean; flow: Float32Array | null; span: number }) {
+/** The nozzle as a solid of revolution (three.js Y up, tip at the origin): bore, tip, cone and a stub of the body. */
+function useNozzleGeometry(print: PrintSettings) {
+  const { nozzle, tipDiameter, tipLength, coneAngle, bodyDiameter } = print
+  return useMemo(() => {
+    const n = nozzleClearance({ nozzle, tipDiameter, tipLength, coneAngle, bodyDiameter })
+    const pts = [
+      new THREE.Vector2(n.bore, 0),
+      new THREE.Vector2(n.tip, 0),
+      new THREE.Vector2(n.tip, tipLength),
+      new THREE.Vector2(n.body, n.top),
+      new THREE.Vector2(n.body, n.top + 25),
+      new THREE.Vector2(0.01, n.top + 25),
+    ]
+    return new THREE.LatheGeometry(pts, 48)
+  }, [nozzle, tipDiameter, tipLength, coneAngle, bodyDiameter])
+}
+
+/** Recentres the camera on a point, looking at it from outside the vase at the given angle. */
+function FocusOn({ target, angle, nonce }: { target: [number, number, number] | null; angle: number; nonce: number }) {
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    if (!target || !controls) return
+    const a = (angle * Math.PI) / 180
+    const dist = 260
+    const t = new THREE.Vector3(...target)
+    controls.target.copy(t)
+    camera.position.set(t.x + Math.cos(a) * dist * 0.85, t.y + dist * 0.4, t.z - Math.sin(a) * dist * 0.85)
+    controls.update()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nonce])
+  return null
+}
+
+function Path({ tp, upto, dark, flow, span, hits, print }: { tp: Toolpath; upto: number; dark: boolean; flow: Float32Array | null; span: number; hits: Float32Array | null; print: PrintSettings }) {
+  const nozzleGeom = useNozzleGeometry(print)
   const size = useThree((s) => s.size)
   const { line, ghost, material } = useMemo(() => {
     const p = new Float32Array(tp.count * 3)
@@ -48,14 +88,14 @@ function Path({ tp, upto, dark, flow, span }: { tp: Toolpath; upto: number; dark
     }
     const g = new LineGeometry()
     g.setPositions(p)
-    g.setColors(colorsFor(tp, dark, flow, span))
+    g.setColors(colorsFor(tp, dark, flow, span, hits))
     const material = new LineMaterial({ linewidth: 2, vertexColors: true, worldUnits: false })
     const line = new Line2(g, material)
     const gg = new THREE.BufferGeometry()
     gg.setAttribute('position', new THREE.BufferAttribute(p, 3))
     const ghost = new THREE.Line(gg, new THREE.LineBasicMaterial({ color: dark ? '#52525b' : '#a8a29e', transparent: true, opacity: 0.25 }))
     return { line, ghost, material }
-  }, [tp, dark, flow, span])
+  }, [tp, dark, flow, span, hits])
 
   useEffect(() => {
     material.resolution.set(size.width, size.height)
@@ -82,9 +122,15 @@ function Path({ tp, upto, dark, flow, span }: { tp: Toolpath; upto: number; dark
       <primitive object={ghost} />
       <primitive object={line} />
       {upto < tp.count - 1 && (
-        <mesh position={[nozzle[0], nozzle[1] + 9, nozzle[2]]} rotation={[Math.PI, 0, 0]}>
-          <coneGeometry args={[4, 18, 24]} />
-          <meshStandardMaterial color={dark ? '#e4e4e7' : '#3f3f46'} metalness={0.4} roughness={0.4} />
+        <mesh position={nozzle} geometry={nozzleGeom}>
+          <meshStandardMaterial
+            color={hits && hits[i] > 0 ? '#ef4444' : dark ? '#e4e4e7' : '#3f3f46'}
+            metalness={0.4}
+            roughness={0.4}
+            side={THREE.DoubleSide}
+            transparent
+            opacity={0.85}
+          />
         </mesh>
       )}
     </>
@@ -97,12 +143,25 @@ export function ToolpathView({ project, tp }: { project: Project; tp: Toolpath }
   const pb = usePlayback(tp)
   const heat = useStore((s) => s.flowHeatmap)
   const { flow, span } = useFlowScale(tp, project.print, heat)
+  const showHits = useStore((s) => s.showCollisions)
+  const hits = showHits ? (tp.collisions?.depth ?? null) : null
+  const [focus, setFocus] = useState<{ target: [number, number, number]; angle: number; index: number; nonce: number } | null>(null)
+  // A new toolpath has new areas: drop the selection.
+  useEffect(() => setFocus(null), [tp])
+  const jump = (a: CollisionArea, index: number) => {
+    pb.setPlaying(false)
+    pb.setFrac(Math.min(tp.time[a.at] / Math.max(pb.total, 1e-9), 0.999999))
+    const p = tp.pos
+    setFocus({ target: [p[a.at * 3], p[a.at * 3 + 2], -p[a.at * 3 + 1]], angle: a.angle, index, nonce: (focus?.nonce ?? 0) + 1 })
+  }
 
   return (
     <div className="relative h-full w-full">
       <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={tp.stats.height} radius={tp.stats.maxDiameter / 2} bedRadius={printer.diameter / 2}>
-        <Path tp={tp} upto={pb.upto} dark={dark} flow={flow} span={span} />
+        <Path tp={tp} upto={pb.upto} dark={dark} flow={flow} span={span} hits={hits} print={project.print} />
+        <FocusOn target={focus?.target ?? null} angle={focus?.angle ?? 0} nonce={focus?.nonce ?? 0} />
       </Scene>
+      <CollisionPanel tp={tp} allowance={project.print.collisionAllowance} selected={focus?.index ?? null} onJump={jump} />
       <PlaybackBar pb={pb} tp={tp} layerHeight={project.print.layerHeight} />
 
       {heat && <FlowLegend span={span} />}
@@ -113,6 +172,11 @@ export function ToolpathView({ project, tp }: { project: Project; tp: Toolpath }
         <span className="flex items-center gap-1.5">
           <i className="inline-block h-2 w-3 rounded-sm" style={{ background: 'linear-gradient(90deg,#9a3412,#fb923c)' }} /> Wall (by height)
         </span>
+        {hits && (tp.collisions?.total ?? 0) > 0 && (
+          <span className="flex items-center gap-1.5">
+            <i className="inline-block h-2 w-3 rounded-sm bg-[#ef4444]" /> Nozzle hits clay
+          </span>
+        )}
       </div>}
     </div>
   )

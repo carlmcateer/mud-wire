@@ -2,6 +2,7 @@ import { getPrinter } from './printers'
 import { makeSurface, type Surface } from './surface'
 import { textureFeaturesAround, textureMaxOffset } from './textures'
 import { sectionRadius } from './outline'
+import { findCollisions, type Collisions } from './collision'
 import type { PrintSettings, Project, Warning } from './types'
 
 export const MoveKind = { Travel: 0, Base: 1, Wall: 2 } as const
@@ -66,6 +67,8 @@ export interface Toolpath {
   warnings: Warning[]
   /** Comments written into the G-code before move `at` (the calibration tests name their bands and lines). */
   labels?: { at: number; text: string }[]
+  /** Where the nozzle sinks into clay laid earlier (vase toolpaths only). */
+  collisions?: Collisions
 }
 
 const MAX_WALL_POINTS = 1_200_000
@@ -661,6 +664,16 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
   const { count, pos, e, feed, kind, time, t, printLength, totalE, maxR, wallR, volume } = packToolpath(b, print, wallFrom)
 
   // --- Checks
+  const collisions = findCollisions(pos, kind, count, print, MoveKind.Wall, N)
+  if (collisions.total > 0) {
+    const a = collisions.areas[0]
+    const allow = Math.max(print.collisionAllowance ?? 1, 0.1)
+    const places = collisions.total === 1 ? 'one place' : `${collisions.total} places`
+    warnings.push({
+      level: a.depth >= allow * 3 ? 'error' : 'warn',
+      text: `The nozzle hits earlier clay in ${places} (deepest ${a.depth.toFixed(1)} mm, ${a.part === 'cone' ? 'the cone' : 'the tip rim'} at ${a.z.toFixed(0)} mm, ${a.angle.toFixed(0)}° round). See Toolpath → Nozzle collisions.`,
+    })
+  }
   if (!surface.monotonic && !loft) warnings.push({ level: 'error', text: 'The profile folds back down on itself. Keep control points in rising height order.' })
   if (printer.shelfHeight && H > printer.shelfHeight && H <= printer.height)
     warnings.push({ level: 'warn', text: `Printed height ${H.toFixed(0)} mm is over ${printer.shelfHeight} mm — remove the shelf on the ${printer.name} before printing.` })
@@ -684,6 +697,7 @@ export function generateToolpath(project: Project, surface: Surface = makeSurfac
     kind,
     time,
     warnings,
+    collisions,
     stats: {
       height: H,
       maxDiameter: wallR * 2,

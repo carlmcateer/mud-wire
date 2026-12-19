@@ -486,7 +486,7 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
       </Section>
 
       <Section title="Advanced" icon={<Settings2 size={15} />} defaultOpen={false} help="slice.k"
-        advanced={{ inUse: print.extrusionK !== ref.extrusionK || (loftMode && (print.maxSlope !== ref.maxSlope || print.minLayerPct !== ref.minLayerPct || print.maxLayerPct !== ref.maxLayerPct)) || print.travelFeedrate !== ref.travelFeedrate || print.originX !== 0 || print.originY !== 0
+        advanced={{ inUse: print.extrusionK !== ref.extrusionK || (loftMode && (print.maxSlope !== ref.maxSlope || print.minLayerPct !== ref.minLayerPct || print.maxLayerPct !== ref.maxLayerPct)) || print.travelFeedrate !== ref.travelFeedrate || print.tipDiameter !== ref.tipDiameter || print.tipLength !== ref.tipLength || print.coneAngle !== ref.coneAngle || print.bodyDiameter !== ref.bodyDiameter || print.collisionAllowance !== ref.collisionAllowance || print.originX !== 0 || print.originY !== 0
           || print.startGcode !== DEFAULT_START_GCODE || print.endGcode !== DEFAULT_END_GCODE }}>
         <NumberField label="Extrusion calibration (k)" help="slice.k" value={print.extrusionK} min={0.001} max={0.5} step={0.001} slider={false}
           onChange={(v) => updatePrint({ extrusionK: v })}
@@ -508,6 +508,17 @@ export function Sidebar({ tp }: { tp: Toolpath }) {
               onChange={(v) => updatePrint({ maxLayerPct: v })} hint={`= ${((print.maxLayerPct / 100) * print.layerHeight).toFixed(1)} mm`} />
           </div>
         )}
+        <div>
+          <HelpTip id="nozzle.shape" className="mb-1.5"><span className="text-xs text-muted">Nozzle shape (collision check)</span></HelpTip>
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label="Tip Ø" help="nozzle.shape" unit="mm" value={print.tipDiameter} min={print.nozzle + 0.5} max={80} step={0.5} slider={false} onChange={(v) => updatePrint({ tipDiameter: v })} />
+            <NumberField label="Tip length" help="nozzle.shape" unit="mm" value={print.tipLength} min={0} max={150} step={1} slider={false} onChange={(v) => updatePrint({ tipLength: v })} />
+            <NumberField label="Cone angle" help="nozzle.shape" unit="°" value={print.coneAngle} min={5} max={89} step={1} slider={false} onChange={(v) => updatePrint({ coneAngle: v })} />
+            <NumberField label="Body Ø" help="nozzle.shape" unit="mm" value={print.bodyDiameter} min={print.tipDiameter} max={250} step={1} slider={false} onChange={(v) => updatePrint({ bodyDiameter: v })} />
+          </div>
+        </div>
+        <NumberField label="Collision allowance" help="nozzle.shape" unit="mm" value={print.collisionAllowance} min={0} max={10} step={0.1} slider={false}
+          onChange={(v) => updatePrint({ collisionAllowance: v })} hint="How far the nozzle may press into soft clay before it counts as a collision." />
         <NumberField label="Travel feedrate" help="slice.travel" unit="mm/min" value={print.travelFeedrate} min={300} max={9000} step={100} slider={false} onChange={(v) => updatePrint({ travelFeedrate: v })} />
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Origin X" help="slice.origin" unit="mm" value={print.originX} min={-200} max={200} step={1} slider={false} onChange={(v) => updatePrint({ originX: v })} />

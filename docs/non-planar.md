@@ -116,6 +116,31 @@ speed changes; each layer still gets the clay its thickness needs.
 flow changes instead. Test the fastest speed on your printer before raising it: a thin bead laid too fast can
 stretch and not bond. The stats panel shows the feed range the print uses.
 
+## Nozzle collisions {#collisions}
+
+On steep laps the nozzle itself can hit the clay. Going downhill, the rim of the tip rides through the bead it has
+just laid, which sits higher behind it. Going uphill, the tip runs into the lap below, which rises ahead of it. Further
+out, the cone above the tip can touch a lap that tilts up towards it.
+
+Mud Wire models the outside of the nozzle and follows it along the path. Wherever it would press more than the
+**allowance** (1 mm to start with) into clay laid earlier, that's a collision:
+
+- The **Toolpath** view draws those moves in red. Its **Nozzle collisions** list shows each place, at its angle round the vase and its
+  height range. Click one to jump there: the playback stops at the deepest point and the view turns to face it, with
+  the nozzle drawn to scale (red where it hits). **Show** turns the overlay and list on or off; it starts on.
+- A warning in the stats panel counts them. It turns into an error when the deepest is 3 × the allowance.
+
+Set the nozzle's shape under Slicing → Advanced → **Nozzle shape**. Measure it with calipers:
+
+- **Tip Ø**: the outside of the straight tip (the bore + the wall on both sides). Picking a nozzle size sets it to the
+  bore + 4 mm.
+- **Tip length**: from the tip's end up to where the cone starts.
+- **Cone angle**: the cone's slope from horizontal (45° to start with).
+- **Body Ø**: the widest part above the cone.
+
+To get rid of a collision, make the tilt between neighbouring sections gentler, spread it over more height with an
+extra section, or use a nozzle with a longer, slimmer tip.
+
 ## Limits and warnings {#limits}
 
 - **Layer thickness.** The stats panel (top right) shows the thinnest and thickest layer live, with a bar against

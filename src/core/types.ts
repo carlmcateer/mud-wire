@@ -233,6 +233,14 @@ export interface PrintSettings {
   /** Steady flow: slowest and fastest wall feed, % of the feedrate. */
   minFeedPct: number
   maxFeedPct: number
+  /** Nozzle shape for the collision check: outer diameter of the straight tip, its length, the cone's angle from
+   * horizontal above it, and the widest diameter of the body (mm, °). */
+  tipDiameter: number
+  tipLength: number
+  coneAngle: number
+  bodyDiameter: number
+  /** Collision check: how far (mm) the nozzle may sink into earlier clay before it counts. */
+  collisionAllowance: number
   /** Bed coordinates of the vase axis. */
   originX: number
   originY: number

@@ -3,11 +3,11 @@
  * bullets short; the full list is in docs/changelog.md (help.test.ts checks both).
  */
 export const WHATS_NEW = {
-  version: '0.15.0',
+  version: '0.16.0',
   bullets: [
-    'Non-planar loft: Fit limits lap spacing balances each lap’s thin and thick sides.',
-    'Steady clay flow: the head speeds up over thin layers and slows over thick ones, so the extruder runs evenly.',
-    'The stats panel shows the layer height and feed range live while you edit the sections.',
+    'Nozzle collision check: Mud Wire models your nozzle and warns where steep laps would make it drag through clay.',
+    'The Toolpath view marks those places in red and lists them: click one to jump there.',
+    'Set your nozzle’s measurements under Slicing → Advanced → Nozzle shape.',
   ],
 }
 

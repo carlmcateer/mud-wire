@@ -112,12 +112,12 @@ export function firstLayerFor(nozzle: number): number {
 
 export function nozzlePreset(n: number): Partial<PrintSettings> {
   const p = NOZZLE_PRESETS.find((q) => q.nozzle === n)
-  if (!p) return { nozzle: n, baseSpacing: n, firstLayerHeight: firstLayerFor(n) }
+  if (!p) return { nozzle: n, baseSpacing: n, firstLayerHeight: firstLayerFor(n), tipDiameter: n + 4 }
   const { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow, extrusionK } = p
   // Once any nozzle has its own k, picking a nozzle sets k too (its own, or the default), so one nozzle's k never
   // carries over to another. Until then, picking a nozzle leaves k alone (it may hold a "Calibrate from a print" value).
   const perNozzleK = NOZZLE_PRESETS.some((q) => q.extrusionK)
-  return { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow, ...(perNozzleK ? { extrusionK: extrusionK ?? DEFAULT_K } : {}) }
+  return { nozzle, layerHeight, firstLayerHeight, feedrate, flow, baseSpacing, baseFlow, tipDiameter: nozzle + 4, ...(perNozzleK ? { extrusionK: extrusionK ?? DEFAULT_K } : {}) }
 }
 
 export function defaultPrint(): PrintSettings {
@@ -145,6 +145,11 @@ export function defaultPrint(): PrintSettings {
     steadyFlow: true,
     minFeedPct: 50,
     maxFeedPct: 250,
+    tipDiameter: 12,
+    tipLength: 18,
+    coneAngle: 45,
+    bodyDiameter: 40,
+    collisionAllowance: 1,
     originX: 0,
     originY: 0,
     startGcode: DEFAULT_START_GCODE,
@@ -165,6 +170,17 @@ const num = (v: unknown, lo: number, hi: number, fallback: number, int = false) 
 const str = (v: unknown, fallback: string, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : fallback)
 
 /** Safe ranges for every setting, so typed values or edited files can't produce absurd toolpaths. */
+/** The nozzle model, clamped so the tip is wider than the bore and the body at least as wide as the tip. */
+function nozzleShape(p: Partial<PrintSettings>, nozzle: number) {
+  const tipDiameter = num(p.tipDiameter, nozzle + 0.5, 80, Math.max(nozzle + 4, nozzle + 0.5))
+  return {
+    tipDiameter,
+    tipLength: num(p.tipLength, 0, 150, 18),
+    coneAngle: num(p.coneAngle, 5, 89, 45),
+    bodyDiameter: num(p.bodyDiameter, tipDiameter, 250, Math.max(40, tipDiameter)),
+  }
+}
+
 export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
   const d = defaultPrint()
   return {
@@ -190,6 +206,8 @@ export function sanitizePrint(p: Partial<PrintSettings>): PrintSettings {
     steadyFlow: typeof p.steadyFlow === 'boolean' ? p.steadyFlow : d.steadyFlow,
     minFeedPct: num(p.minFeedPct, 10, 100, d.minFeedPct),
     maxFeedPct: num(p.maxFeedPct, 100, 600, d.maxFeedPct),
+    ...nozzleShape(p, num(p.nozzle, 0.5, 20, d.nozzle)),
+    collisionAllowance: num(p.collisionAllowance, 0, 10, d.collisionAllowance),
     originX: num(p.originX, -1000, 1000, 0),
     originY: num(p.originY, -1000, 1000, 0),
     startGcode: str(p.startGcode, d.startGcode),

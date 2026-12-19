@@ -380,6 +380,16 @@ export const HELP = {
     body: 'The extruder can\'t speed up and slow down within a lap. With this on, the head speeds up over thin layers and slows over thick ones, so the clay comes out at a steady rate. Slowest and fastest are % of the feedrate; beyond them the flow changes instead.',
     docs: 'non-planar#steady-flow',
   },
+  'nozzle.shape': {
+    title: 'Nozzle shape',
+    body: 'The outside of your nozzle, for the collision check: the straight tip\'s outer diameter and length, the cone\'s angle from horizontal above it, and the widest part of the body. Measure your nozzle with calipers; picking a nozzle size sets the tip to the bore + 4 mm. Allowance is how far the nozzle may press into soft clay before it counts.',
+    docs: 'non-planar#collisions',
+  },
+  'toolpath.collisions': {
+    title: 'Nozzle collisions',
+    body: 'Places where the nozzle, following the path, would press into clay laid earlier: on steep laps the tip rim rides through the fresh bead behind it, or runs into the lap below rising ahead. Red on the path; click a place to jump there. Show turns the overlay on or off.',
+    docs: 'non-planar#collisions',
+  },
   'loft.maxSlope': {
     title: 'Max tilt',
     body: 'Warn when a lap tilts more than this along its path: steep laps can bring the side of the nozzle down onto the clay below. Set it from a test on your printer.',

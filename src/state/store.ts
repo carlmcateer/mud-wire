@@ -49,6 +49,9 @@ interface State {
   /** The heatmap's colour range: fitted to the print, or a fixed ±10 / 25 / 50 %. */
   flowRange: FlowRange
   setFlowRange: (r: FlowRange) => void
+  /** Toolpath view: show where the nozzle hits earlier clay, and the list of those places. */
+  showCollisions: boolean
+  setShowCollisions: (v: boolean) => void
   theme: ThemeMode
   /** Simple hides the expert controls (they keep their values). */
   uiMode: UiMode
@@ -183,6 +186,8 @@ export const useStore = create<State>()(
       flowHeatmap: false,
       flowRange: 'auto',
       setFlowRange: (flowRange) => set({ flowRange }),
+      showCollisions: true,
+      setShowCollisions: (showCollisions) => set({ showCollisions }),
       theme: 'system',
       uiMode: 'simple',
       setUiMode: (uiMode) => set({ uiMode }),
@@ -331,12 +336,12 @@ export const useStore = create<State>()(
       name: STORAGE_KEY,
       // Large imported meshes can exceed the browser's storage quota; never let that break the app.
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips, flowRange: s.flowRange, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
+      partialize: (s) => ({ project: s.project, theme: s.theme, view: s.view, sidebarTab: s.sidebarTab, aspectLock: s.aspectLock, bubbleLock: s.bubbleLock, uiMode: s.uiMode, helpTips: s.helpTips, flowRange: s.flowRange, showCollisions: s.showCollisions, welcomeSnoozeUntil: s.welcomeSnoozeUntil }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
         const sidebarTab = SIDEBAR_TABS.includes(p.sidebarTab as SidebarTab) ? (p.sidebarTab as SidebarTab) : current.sidebarTab
         const view = VIEWS.includes(p.view as View) ? (p.view as View) : current.view
-        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, welcomeSnoozeUntil: sanitizeSnooze(p.welcomeSnoozeUntil), welcomeOpen: !NO_WELCOME && sanitizeSnooze(p.welcomeSnoozeUntil) === 0, flowRange: FLOW_RANGES.includes(p.flowRange as FlowRange) ? (p.flowRange as FlowRange) : 'auto', project: normalizeProject(p.project) }
+        return { ...current, ...p, sidebarTab, view, aspectLock: p.aspectLock === true, bubbleLock: p.bubbleLock === true, uiMode: resolveUiMode(persisted), helpTips: p.helpTips !== false, showCollisions: p.showCollisions !== false, welcomeSnoozeUntil: sanitizeSnooze(p.welcomeSnoozeUntil), welcomeOpen: !NO_WELCOME && sanitizeSnooze(p.welcomeSnoozeUntil) === 0, flowRange: FLOW_RANGES.includes(p.flowRange as FlowRange) ? (p.flowRange as FlowRange) : 'auto', project: normalizeProject(p.project) }
       },
     },
   ),

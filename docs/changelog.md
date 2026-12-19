@@ -3,6 +3,15 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.16.0 · 19 December 2026 {#v0-16-0}
+
+- **Nozzle collision check.** Mud Wire models the outside of the nozzle (tip, cone and body) and warns wherever it would
+  press into clay laid earlier: steep laps can make the tip rim drag through the fresh bead, or run into the lap below.
+  The Toolpath view draws those moves in red, with a list of the places that you can jump to. It's on by default and
+  can be hidden. Set your nozzle's measurements under Slicing → Advanced → **Nozzle shape**. See
+  [Nozzle collisions](./non-planar#collisions).
+- The playback nozzle in the Toolpath view is now drawn to the nozzle's real shape.
+
 ## 0.15.0 · 18 December 2026 {#v0-15-0}
 
 From the first non-planar test print: where one side of the wall climbed much faster than the other, the thin side
