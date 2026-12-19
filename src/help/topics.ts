@@ -387,7 +387,7 @@ export const HELP = {
   },
   'toolpath.collisions': {
     title: 'Nozzle collisions',
-    body: 'Places where the nozzle, following the path, would press into clay laid earlier: on steep laps the tip rim rides through the fresh bead behind it, or runs into the lap below rising ahead. Red on the path; click a place to jump there. Show turns the overlay on or off.',
+    body: 'Places where the nozzle, following the path, would press into clay laid earlier: on steep laps the tip rim rides through the fresh bead behind it, or runs into the lap below rising ahead. Red on the path; click a place to jump there. Show turns the overlay on or off, in both the Toolpath and Preview views.',
     docs: 'non-planar#collisions',
   },
   'loft.maxSlope': {

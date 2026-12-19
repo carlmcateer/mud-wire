@@ -128,6 +128,8 @@ Mud Wire models the outside of the nozzle and follows it along the path. Whereve
 - The **Toolpath** view draws those moves in red. Its **Nozzle collisions** list shows each place, at its angle round the vase and its
   height range. Click one to jump there: the playback stops at the deepest point and the view turns to face it, with
   the nozzle drawn to scale (red where it hits). **Show** turns the overlay and list on or off; it starts on.
+- The **Preview** view has the same list and **Show** switch, and colours the clay red where the nozzle hits it.
+  The switch is shared: turning it off in one view turns it off in both.
 - A warning in the stats panel counts them. It turns into an error when the deepest is 3 × the allowance.
 
 Set the nozzle's shape under Slicing → Advanced → **Nozzle shape**. Measure it with calipers:

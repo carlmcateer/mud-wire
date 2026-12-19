@@ -11,21 +11,35 @@ import { useFlowScale } from './useFlowScale'
 import { useStore } from '../state/store'
 import { FlowLegend } from './FlowLegend'
 import { useResolvedTheme } from './theme'
+import { CollisionPanel } from './CollisionPanel'
+import { FocusOn, NozzleMesh, useCollisionJump } from './nozzleView'
 
 export const CLAY = { light: '#b8683a', dark: '#c47a4a' }
 
-/** The printed clay bead as a mesh: geometry built once per toolpath. With `heat`, coloured by the flow heatmap. */
-export function useBeadGeometry(tp: Toolpath, project: Project, heat = false) {
+const HIT: [number, number, number] = (() => {
+  const c = new THREE.Color('#ef4444')
+  return [c.r, c.g, c.b]
+})()
+
+/**
+ * The printed clay bead as a mesh: geometry built once per toolpath. With `heat`, coloured by the flow heatmap; with
+ * `hits` (collision depth per move), moves where the nozzle hits earlier clay are red.
+ */
+export function useBeadGeometry(tp: Toolpath, project: Project, heat = false, hits: Float32Array | null = null, clay = CLAY.light) {
   const { nozzle, baseSpacing, layerHeight } = project.print
   const print = project.print
   const loft = project.design.source === 'loft'
   const { flow, span } = useFlowScale(tp, print, heat || loft)
   const geo = useMemo(() => {
     let pointColor: ((i: number) => [number, number, number]) | undefined
-    if (heat && flow) {
+    const anyHit = !!hits && hits.some((v) => v > 0)
+    if ((heat && flow) || anyHit) {
       const c = new THREE.Color()
+      const plain = new THREE.Color(clay)
       pointColor = (i) => {
-        c.setRGB(...flowColor(flow[i], span), THREE.SRGBColorSpace)
+        if (anyHit && hits![i] > 0) return HIT
+        if (heat && flow) c.setRGB(...flowColor(flow[i], span), THREE.SRGBColorSpace)
+        else c.copy(plain)
         return [c.r, c.g, c.b]
       }
     }
@@ -39,8 +53,8 @@ export function useBeadGeometry(tp: Toolpath, project: Project, heat = false) {
     if (bead.color) g.setAttribute('color', new THREE.BufferAttribute(bead.color, 3))
     g.setIndex(new THREE.BufferAttribute(bead.index, 1))
     g.computeBoundingSphere()
-    return { geometry: g, drawUpTo: bead.drawUpTo, thinned: bead.thinned }
-  }, [tp, nozzle, baseSpacing, layerHeight, heat, loft, flow, heat && span])
+    return { geometry: g, drawUpTo: bead.drawUpTo, thinned: bead.thinned, colored: !!bead.color }
+  }, [tp, nozzle, baseSpacing, layerHeight, heat, loft, flow, heat && span, hits, clay])
   return { ...geo, span }
 }
 
@@ -49,7 +63,10 @@ export function PreviewView({ project, tp }: { project: Project; tp: Toolpath })
   const printer = getPrinter(project.design.printerId)
   const pb = usePlayback(tp)
   const heat = useStore((s) => s.flowHeatmap)
-  const { geometry, drawUpTo, thinned, span } = useBeadGeometry(tp, project, heat)
+  const showHits = useStore((s) => s.showCollisions)
+  const hits = showHits ? (tp.collisions?.depth ?? null) : null
+  const { geometry, drawUpTo, thinned, span, colored } = useBeadGeometry(tp, project, heat, hits, dark ? CLAY.dark : CLAY.light)
+  const { focus, jump } = useCollisionJump(tp, pb)
   useEffect(() => () => geometry.dispose(), [geometry])
 
   const upto = Math.max(0, Math.min(pb.upto, tp.count - 1))
@@ -61,24 +78,22 @@ export function PreviewView({ project, tp }: { project: Project; tp: Toolpath })
     <div className="relative h-full w-full">
       <Scene fitKey={`${project.design.source}|${project.design.mesh?.name ?? ''}|${project.design.section?.name ?? ''}`} height={tp.stats.height} radius={tp.stats.maxDiameter / 2} bedRadius={printer.diameter / 2}>
         <mesh geometry={geometry}>
-          {heat ? (
+          {colored ? (
             <meshStandardMaterial key="heat" vertexColors roughness={0.7} metalness={0} />
           ) : (
             <meshStandardMaterial key="clay" color={dark ? CLAY.dark : CLAY.light} roughness={0.85} metalness={0} />
           )}
         </mesh>
-        {pb.upto < tp.count - 1 && (
-          <mesh position={[nozzleAt[0], nozzleAt[1] + 9, nozzleAt[2]]} rotation={[Math.PI, 0, 0]}>
-            <coneGeometry args={[4, 18, 24]} />
-            <meshStandardMaterial color={dark ? '#e4e4e7' : '#3f3f46'} metalness={0.4} roughness={0.4} />
-          </mesh>
-        )}
+        {pb.upto < tp.count - 1 && <NozzleMesh print={project.print} at={nozzleAt} hit={!!hits && hits[i] > 0} dark={dark} />}
+        <FocusOn target={focus?.target ?? null} angle={focus?.angle ?? 0} nonce={focus?.nonce ?? 0} />
       </Scene>
+      <CollisionPanel tp={tp} allowance={project.print.collisionAllowance} selected={focus?.index ?? null} onJump={jump} />
       <PlaybackBar pb={pb} tp={tp} layerHeight={project.print.layerHeight} />
       {heat && <FlowLegend span={span} />}
       <div className={`pointer-events-none absolute left-4 top-4 rounded-lg border border-line bg-panel/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur ${heat ? 'hidden md:block' : ''}`}>
         Printed clay · {project.print.nozzle} mm bead × {project.print.layerHeight} mm layers
         {thinned && ' · simplified for display'}
+        {hits && (tp.collisions?.total ?? 0) > 0 && <> · <span className="text-[#ef4444]">red: nozzle hits clay</span></>}
       </div>
     </div>
   )

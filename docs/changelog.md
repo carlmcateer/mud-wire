@@ -3,6 +3,11 @@
 What changed in each version of Mud Wire, newest first. Your version number is in the About box (the ⓘ in the top
 bar).
 
+## 0.16.1 · 19 December 2026 {#v0-16-1}
+
+- The **Preview** view can show nozzle collisions too: the clay turns red where the nozzle hits it, with the same
+  list to jump from and the same **Show** switch as the Toolpath view.
+
 ## 0.16.0 · 19 December 2026 {#v0-16-0}
 
 - **Nozzle collision check.** Mud Wire models the outside of the nozzle (tip, cone and body) and warns wherever it would
